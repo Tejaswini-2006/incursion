@@ -21,9 +21,18 @@ Traditional municipal complaint portals hide submitted issues from public view. 
 Verified directly against `index.html`, `report.html`, `issues.html`, `admin.html`, `script.js`, and `firebase.js`:
 
 - **Issue Reporting (`report.html`):** Writes new documents to Firestore collection `Complaints` with `issueType`, `ward`, `description`, `imageUrl`, `status: "Reported"`, `reports: 1`, and `createdAt: Timestamp.now()`.
-- **Public Transparency Feed (`issues.html`):** Reads all documents from `Complaints` via `getDocs()` and calculates:
-  - **Days Pending:** `Math.floor((Date.now() - createdAt.toMillis()) / 86400000)`
-  - **Priority Score:** `(reports × 2) + (days × 3) + severityWeight` (`Open Manhole: 5`, `Pothole: 3`, `Water Leakage: 3`, `Garbage Overflow: 2`, `Broken Streetlight: 2`)
+- **Public Transparency Feed (`issues.html`):** Reads all documents from `Complaints` in real time via `onSnapshot()`, computes priority on the fly (never stored in Firestore), sorts unresolved complaints highest-first, and lists `Resolved` complaints at the end.
+
+### How Priority Is Calculated
+
+Priority is computed dynamically in `script.js` via `getPriority(complaint)` (and is not displayed for `Resolved` complaints):
+
+```text
+score = severity × 10 + min(reports, 10) × 5 + min(daysPending, 30) × 2
+```
+
+- **Severity weights:** `Open Manhole: 10`, `Water Leakage: 7`, `Pothole: 6`, `Garbage Overflow: 4`, `Broken Streetlight: 3`, any other type: `3`.
+- **Priority levels:** `Critical` (`≥ 100`, dark red), `High` (`70–99`, red), `Medium` (`40–69`, orange), `Low` (`< 40`, green).
 - **Ward Performance Dashboard (`index.html`):** Aggregates total vs. `Resolved` complaints per ward and renders percentage progress bars.
 - **Status Lifecycle Updates (`admin.html`):** Dropdown calling `updateDoc(doc(db, "Complaints", id), { status })` and refreshing views.
 
@@ -92,6 +101,100 @@ python -m http.server 8000
 
 *(To use your own Firebase project, update the Firebase config object in `firebase.js` and `.firebaserc`.)*
 
+### Creating the Admin User (Firebase Authentication)
+
+The admin panel (`admin.html`) requires signing in through `admin-login.html` (**Staff Login**) using Firebase Email/Password authentication and a matching `users/{uid}` document in Firestore:
+
+1. Open the [Firebase Console](https://console.firebase.google.com/) and select your project (`failfirst`, or your own project).
+2. In the left sidebar, go to **Build → Authentication** and click **Get started** if it is not yet enabled.
+3. Under the **Sign-in method** tab, select **Email/Password**, enable it, and click **Save**.
+4. Go to the **Users** tab and click **Add user**.
+5. Enter the first admin **Email** and **Password**, click **Add user**, and copy the generated **User UID**.
+6. Go to **Build → Firestore Database**, open the `users` collection, and create a document whose **Document ID** is that exact **User UID** with:
+   - `name` (string): admin's display name
+   - `email` (string): admin's email
+   - `role` (string): `"admin"`
+   - `status` (string): `"approved"`
+7. Deploy or paste `firestore.rules` into **Build → Firestore Database → Rules**.
+
+Officers can then register from the **Register Officer** tab on `admin-login.html`; their account starts with `role: "officer"` and `status: "pending"` until an approved admin clicks **Approve** in the **Officer Approvals** section on `admin.html`.
+
+#### Firestore Security Rules (`firestore.rules`)
+
+```javascript
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function hasUserDoc() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function isAdmin() {
+      return hasUserDoc()
+        && userDoc().role == 'admin'
+        && userDoc().status == 'approved';
+    }
+
+    function isApprovedOfficer() {
+      return hasUserDoc()
+        && userDoc().role == 'officer'
+        && userDoc().status == 'approved';
+    }
+
+    function isValidCitizenComplaintCreate() {
+      return request.resource.data.keys().hasAll([
+          'issueType',
+          'ward',
+          'description',
+          'status',
+          'reports',
+          'complaintId'
+        ])
+        && request.resource.data.issueType is string
+        && request.resource.data.ward is string
+        && request.resource.data.description is string
+        && request.resource.data.complaintId is string
+        && request.resource.data.status == 'Reported'
+        && request.resource.data.reports == 1;
+    }
+
+    function isDuplicateReportIncrement() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reports'])
+        && request.resource.data.reports is int
+        && resource.data.reports is int
+        && request.resource.data.reports == resource.data.reports + 1;
+    }
+
+    match /users/{uid} {
+      allow read: if isSignedIn() && (request.auth.uid == uid || isAdmin());
+      allow create: if isSignedIn()
+        && request.auth.uid == uid
+        && request.resource.data.role == 'officer'
+        && request.resource.data.status == 'pending';
+      allow update, delete: if isAdmin();
+    }
+
+    match /Complaints/{complaintId} {
+      allow read: if true;
+      allow create: if isValidCitizenComplaintCreate() || isAdmin();
+      allow update: if isAdmin()
+        || isApprovedOfficer()
+        || isDuplicateReportIncrement();
+      allow delete: if isAdmin();
+    }
+  }
+}
+```
+
 ---
 
 ## 6. Configuration Mismatches Observed
@@ -99,7 +202,7 @@ python -m http.server 8000
 Verified directly in repository configuration files:
 
 1. **`firebase.json` Public Directory:** `"public": "public"` is configured, while HTML/CSS/JS files reside in the repository root. Move static files into `public/` or change `"public"` to `"."` before running `firebase deploy`.
-2. **Firebase Project ID Mismatch:** `.firebaserc` sets `default` to `civic-accountability-pla-a5039`, while `firebase.js` connects to `civic-infrastructure-platform`.
+2. **Firebase Project ID Alignment:** Both `.firebaserc` and `firebase.js` are now set to `failfirst`.
 3. **Missing `admin-guard.js`:** `admin.html` loads `<script type="module" src="admin-guard.js"></script>`, which is not present in the repository (and the logout block is commented out).
 
 ---

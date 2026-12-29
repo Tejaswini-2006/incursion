@@ -1,5 +1,8 @@
 {
   "projects": {
-    "default": "civic-accountability-pla-a5039"
-  }
+    "default": "failfirst",
+    "staging": "failfirst"
+  },
+  "targets": {},
+  "etags": {}
 }

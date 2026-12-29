@@ -2,13 +2,15 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebas
 import { getFirestore } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 import { getAuth } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
 
+// For Firebase JS SDK v7.20.0 and later, measurementId is optional
 const firebaseConfig = {
-  apiKey: "AIzaSyDMRUdswC-8fK0vNpVLi_BpQMQyfAQPbtY",
-  authDomain: "civic-infrastructure-platform.firebaseapp.com",
-  projectId: "civic-infrastructure-platform",
-  storageBucket: "civic-infrastructure-platform.firebasestorage.app",
-  messagingSenderId: "1063883372360",
-  appId: "1:1063883372360:web:f15c8f5280d267b85e657d"
+  apiKey: "AIzaSyCOHuH2RFOPY-ZgDRoAKGJW8RODTC5ZFZ4",
+  authDomain: "failfirst.firebaseapp.com",
+  projectId: "failfirst",
+  storageBucket: "failfirst.firebasestorage.app",
+  messagingSenderId: "916817428177",
+  appId: "1:916817428177:web:5ed810a88cc6c9054ecff0",
+  measurementId: "G-Z7NNV57P9X"
 };
 
 const app = initializeApp(firebaseConfig);

@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title data-i18n="track.title">Track Complaint | CivicWatch</title>
+    <link rel="stylesheet" href="style.css">
+    <style>
+        .track-card {
+            max-width: 720px;
+            margin: 0 auto;
+        }
+        .track-form-row {
+            display: flex;
+            gap: 0.75rem;
+            margin-top: 1rem;
+        }
+        .track-form-row input {
+            flex: 1;
+            padding: 0.8rem;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+        }
+        .track-details {
+            margin-top: 1.5rem;
+            padding-top: 1.5rem;
+            border-top: 1px solid #e2e8f0;
+        }
+        .track-details p {
+            margin: 0.45rem 0;
+            color: #475569;
+        }
+        .track-details strong {
+            color: #1e293b;
+        }
+        .track-steps {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 0.75rem;
+            margin-top: 1.5rem;
+        }
+        .track-step {
+            text-align: center;
+            padding: 0.85rem 0.5rem;
+            border-radius: 8px;
+            background: #f1f5f9;
+            color: #64748b;
+            font-size: 0.85rem;
+            font-weight: 600;
+            border: 2px solid #e2e8f0;
+        }
+        .track-step.done {
+            background: #dbeafe;
+            color: #1d4ed8;
+            border-color: #2563eb;
+        }
+        .track-step.current {
+            background: #2563eb;
+            color: #ffffff;
+            border-color: #2563eb;
+        }
+        .history-timeline {
+            margin-top: 1.5rem;
+            padding-left: 1.25rem;
+            border-left: 2px solid #cbd5e1;
+        }
+        .history-item {
+            position: relative;
+            margin-bottom: 1rem;
+            padding-left: 0.75rem;
+        }
+        .history-item::before {
+            content: "";
+            position: absolute;
+            left: -1.65rem;
+            top: 0.35rem;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: #2563eb;
+            border: 2px solid #ffffff;
+        }
+        .history-meta {
+            font-size: 0.85rem;
+            color: #64748b;
+            margin-top: 0.15rem;
+        }
+        @media (max-width: 600px) {
+            .track-form-row {
+                flex-direction: column;
+            }
+            .track-steps {
+                grid-template-columns: 1fr 1fr;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <!-- NAVBAR -->
+    <nav class="navbar">
+        <div class="nav-container">
+            <a href="index.html" class="logo">CIVIC<span>WATCH</span></a>
+            <div class="nav-links">
+                <a href="index.html" data-i18n="nav.home">Home</a>
+                <a href="report.html" data-i18n="nav.report">Report Issue</a>
+                <a href="issues.html" data-i18n="nav.issues">View Issues</a>
+                <a href="track.html" class="active" data-i18n="nav.track">Track Complaint</a>
+                <a href="admin.html" data-i18n="nav.admin">Admin</a>
+                <span class="lang-switcher" aria-label="Language">
+                    <button type="button" data-lang="en">EN</button><span>|</span><button type="button" data-lang="mr">मराठी</button><span>|</span><button type="button" data-lang="hi">हिंदी</button>
+                </span>
+            </div>
+        </div>
+    </nav>
+
+    <!-- MAIN CONTENT -->
+    <main class="dashboard-container">
+        <div class="stats-card track-card">
+            <h2 data-i18n="track.heading">Track Your Complaint</h2>
+            <p style="color:#475569; margin-top:0.35rem;" data-i18n="track.subtitle">
+                Enter the complaint ID shown when you submitted your report.
+            </p>
+
+            <form id="trackForm" class="track-form-row">
+                <input
+                    type="text"
+                    id="complaintIdInput"
+                    placeholder="e.g. CW-A-2026-12345"
+                    data-i18n-placeholder="track.inputPlaceholder"
+                    required>
+                <button type="submit" class="btn btn-primary" data-i18n="track.trackBtn">Track</button>
+            </form>
+
+            <p id="trackMessage" class="form-message"></p>
+            <div id="trackResult" class="track-details" hidden></div>
+        </div>
+    </main>
+
+    <!-- FIREBASE TRACKING SCRIPT -->
+    <script type="module">
+        import { db } from "./firebase.js";
+        import { t, tValue, formatDateTime } from "./i18n.js";
+        import {
+            collection,
+            query,
+            where,
+            getDocs
+        } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+        const STEPS = ["Reported", "Acknowledged", "In Progress", "Resolved"];
+
+        function escapeHtml(value) {
+            return String(value ?? "")
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#39;");
+        }
+
+        const trackForm = document.getElementById("trackForm");
+        const complaintIdInput = document.getElementById("complaintIdInput");
+        const trackMessage = document.getElementById("trackMessage");
+        const trackResult = document.getElementById("trackResult");
+
+        let lastTrackData = null;
+        let lastTrackId = "";
+        let lastMessageKey = "";
+
+        function renderTrackedComplaint(data, fallbackId) {
+            const days = data.createdAt && typeof data.createdAt.toMillis === "function"
+                ? Math.floor((Date.now() - data.createdAt.toMillis()) / 86400000)
+                : 0;
+            const status = data.status || "Reported";
+            const statusClass = escapeHtml(status.toLowerCase().replace(/\s+/g, ""));
+            const currentIndex = STEPS.indexOf(status === "Resolution Submitted" ? "In Progress" : status);
+            const reportCount = Number(data.reports) || 1;
+            const reportWord = reportCount === 1 ? t("track.person") : t("track.people");
+
+            const stepsHtml = STEPS.map((step, idx) => {
+                let cls = "track-step";
+                if (idx < currentIndex) cls += " done";
+                if (idx === currentIndex) cls += " current";
+                return `<div class="${cls}">${idx + 1}. ${escapeHtml(tValue("status", step))}</div>`;
+            }).join("");
+
+            const history = Array.isArray(data.history) ? data.history : [];
+            const timelineHtml = history.length > 0
+                ? history.map((entry) => {
+                    const entryStatus = escapeHtml(tValue("status", entry.status || "-"));
+                    const entryBy = escapeHtml(entry.by || "Staff");
+                    const entryTime = escapeHtml(formatDateTime(entry.at));
+                    return `
+                        <div class="history-item">
+                            <div><strong>${entryStatus}</strong></div>
+                            <div class="history-meta">${entryBy} &bull; ${entryTime}</div>
+                        </div>
+                    `;
+                }).join("")
+                : `
+                    <div class="history-item">
+                        <div><strong>${escapeHtml(tValue("status", status))}</strong></div>
+                        <div class="history-meta">${escapeHtml(t("track.currentStatus"))}</div>
+                    </div>
+                `;
+
+            trackResult.innerHTML = `
+                <h3>${escapeHtml(tValue("issue", data.issueType))}</h3>
+                <p><strong>${escapeHtml(t("track.complaintId"))}</strong> ${escapeHtml(data.complaintId || fallbackId)}</p>
+                <p><strong>${escapeHtml(t("track.ward"))}</strong> ${escapeHtml(tValue("ward", data.ward))}</p>
+                <p>
+                    <strong>${escapeHtml(t("track.status"))}</strong>
+                    <span class="badge status-${statusClass}">
+                        ${escapeHtml(tValue("status", status))}
+                    </span>
+                </p>
+                <p><strong>${escapeHtml(t("track.daysPending"))}</strong> ${escapeHtml(t("track.daysValue", { days }))}</p>
+                <p><strong>${escapeHtml(t("track.reportedBy"))}</strong> ${reportCount} ${escapeHtml(reportWord)}</p>
+                <div class="track-steps">${stepsHtml}</div>
+                <h4 style="margin-top:1.5rem;">${escapeHtml(t("track.historyHeading"))}</h4>
+                <div class="history-timeline">${timelineHtml}</div>
+            `;
+            trackResult.hidden = false;
+        }
+
+        async function lookupComplaint(rawId) {
+            const enteredId = String(rawId ?? "").trim().toUpperCase();
+            trackMessage.innerText = "";
+            trackResult.hidden = true;
+            trackResult.innerHTML = "";
+            lastTrackData = null;
+            lastTrackId = "";
+            lastMessageKey = "";
+
+            if (!enteredId) {
+                lastMessageKey = "track.enterId";
+                trackMessage.innerText = t(lastMessageKey);
+                trackMessage.style.color = "red";
+                return;
+            }
+
+            try {
+                const q = query(
+                    collection(db, "Complaints"),
+                    where("complaintId", "==", enteredId)
+                );
+                const snap = await getDocs(q);
+
+                if (snap.empty) {
+                    lastMessageKey = "track.notFound";
+                    trackMessage.innerText = t(lastMessageKey);
+                    trackMessage.style.color = "red";
+                    return;
+                }
+
+                lastTrackData = snap.docs[0].data();
+                lastTrackId = enteredId;
+                renderTrackedComplaint(lastTrackData, lastTrackId);
+            } catch (err) {
+                console.error(err);
+                lastMessageKey = "track.lookupError";
+                trackMessage.innerText = t(lastMessageKey);
+                trackMessage.style.color = "red";
+            }
+        }
+
+        window.addEventListener("languagechange", () => {
+            if (lastTrackData) {
+                renderTrackedComplaint(lastTrackData, lastTrackId);
+            } else if (lastMessageKey) {
+                trackMessage.innerText = t(lastMessageKey);
+            }
+        });
+
+        trackForm.addEventListener("submit", async (e) => {
+            e.preventDefault();
+            await lookupComplaint(complaintIdInput.value);
+        });
+
+        const initialId = new URLSearchParams(window.location.search).get("id");
+        if (initialId) {
+            complaintIdInput.value = initialId.trim().toUpperCase();
+            lookupComplaint(initialId);
+        }
+    </script>
+
+</body>
+</html>

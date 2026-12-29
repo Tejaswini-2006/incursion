@@ -1,0 +1,71 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function hasUserDoc() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function isAdmin() {
+      return hasUserDoc()
+        && userDoc().role == 'admin'
+        && userDoc().status == 'approved';
+    }
+
+    function isApprovedOfficer() {
+      return hasUserDoc()
+        && userDoc().role == 'officer'
+        && userDoc().status == 'approved';
+    }
+
+    function isValidCitizenComplaintCreate() {
+      return request.resource.data.keys().hasAll([
+          'issueType',
+          'ward',
+          'description',
+          'status',
+          'reports',
+          'complaintId'
+        ])
+        && request.resource.data.issueType is string
+        && request.resource.data.ward is string
+        && request.resource.data.description is string
+        && request.resource.data.complaintId is string
+        && request.resource.data.status == 'Reported'
+        && request.resource.data.reports == 1;
+    }
+
+    function isDuplicateReportIncrement() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reports'])
+        && request.resource.data.reports is int
+        && resource.data.reports is int
+        && request.resource.data.reports == resource.data.reports + 1;
+    }
+
+    match /users/{uid} {
+      allow read: if isSignedIn() && (request.auth.uid == uid || isAdmin());
+      allow create: if isSignedIn()
+        && request.auth.uid == uid
+        && request.resource.data.role == 'officer'
+        && request.resource.data.status == 'pending';
+      allow update, delete: if isAdmin();
+    }
+
+    match /Complaints/{complaintId} {
+      allow read: if true;
+      allow create: if isValidCitizenComplaintCreate() || isAdmin();
+      allow update: if isAdmin()
+        || isApprovedOfficer()
+        || isDuplicateReportIncrement();
+      allow delete: if isAdmin();
+    }
+  }
+}

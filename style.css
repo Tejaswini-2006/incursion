@@ -1,3 +1,5 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@400;500;600;700;800&display=swap');
+
 :root {
   --primary: #2563eb;
   --navy: #0f172a;
@@ -11,12 +13,17 @@
   margin: 0;
   padding: 0;
   box-sizing: border-box;
-  font-family: 'Inter', sans-serif;
+  font-family: 'Inter', 'Noto Sans Devanagari', sans-serif;
 }
 
 body {
   background: var(--bg-light);
   color: #1e293b;
+}
+
+html[lang="mr"] body,
+html[lang="hi"] body {
+  line-height: 1.6;
 }
 
 /* ================= NAVBAR ================= */
@@ -60,6 +67,47 @@ body {
 .nav-links a.active {
   color: white;
   border-bottom: 2px solid var(--primary);
+}
+
+.lang-switcher {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  overflow: hidden;
+  font-size: 14px;
+  vertical-align: middle;
+}
+
+.lang-switcher span {
+  color: rgba(255, 255, 255, 0.25);
+  font-size: 12px;
+  user-select: none;
+  padding: 0 2px;
+}
+
+.lang-switcher button {
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: #cbd5e1;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  padding: 6px 10px;
+  border-radius: 0;
+  line-height: 1.2;
+}
+
+.lang-switcher button.active {
+  background: var(--primary);
+  color: #ffffff;
+  font-weight: 600;
 }
 
 /* ================= HERO ================= */
@@ -231,6 +279,31 @@ body {
   color: #16a34a;
 }
 
+.status-resolutionsubmitted {
+  background: #ede9fe;
+  color: #6d28d9;
+}
+
+.priority-critical {
+  background: #7f1d1d;
+  color: #ffffff;
+}
+
+.priority-high {
+  background: #dc2626;
+  color: #ffffff;
+}
+
+.priority-medium {
+  background: #ffedd5;
+  color: #c2410c;
+}
+
+.priority-low {
+  background: #dcfce7;
+  color: #16a34a;
+}
+
 /* ================= SIDEBAR ================= */
 .sidebar {
   position: sticky;
@@ -367,6 +440,33 @@ body {
   .sidebar {
     position: relative;
     top: 0;
+  }
+}
+
+@media (max-width: 767px) {
+  .nav-container {
+    flex-wrap: wrap;
+    padding: 0 1rem;
+  }
+
+  .nav-links {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    width: 100%;
+    margin-top: 0.5rem;
+  }
+
+  .nav-links a {
+    margin-left: 0;
+  }
+
+  .lang-switcher {
+    margin-left: 0;
+    margin-top: 0.25rem;
+    order: 10;
+    width: fit-content;
   }
 }
 

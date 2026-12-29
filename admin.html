@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Admin Control | CivicWatch</title>
+    <title data-i18n="admin.title">Admin Control | CivicWatch</title>
     <link rel="stylesheet" href="style.css">
 </head>
 
@@ -11,44 +11,57 @@
 
     <!-- NAVBAR -->
     <nav class="navbar">
-       <!---- <button onclick="logout()">Logout</button>
-
-<script type="module">
-  import { auth } from "./firebase.js";
-  import { signOut } from
-  "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
-
-  window.logout = async () => {
-    await signOut(auth);
-    window.location.href = "admin-login.html";
-  };
-</script>--->
-
         <div class="nav-container">
             <a href="index.html" class="logo">CIVIC<span>WATCH</span></a>
             <div class="nav-links">
-                <a href="index.html">Home</a>
-                <a href="admin.html" class="active">Admin</a>
+                <a href="index.html" data-i18n="nav.home">Home</a>
+                <a href="track.html" data-i18n="nav.track">Track Complaint</a>
+                <a href="admin.html" class="active" data-i18n="nav.admin">Admin</a>
+                <span class="lang-switcher" aria-label="Language">
+                    <button type="button" data-lang="en">EN</button><span>|</span><button type="button" data-lang="mr">मराठी</button><span>|</span><button type="button" data-lang="hi">हिंदी</button>
+                </span>
+                <span id="staffInfo" style="color: #cbd5e1; margin-left: 1.5rem; font-size: 0.9rem; font-weight: 500;"></span>
+                <button onclick="logout()" class="btn btn-secondary" style="margin-left: 0.75rem; padding: 6px 14px;" data-i18n="nav.logout">Logout</button>
             </div>
         </div>
     </nav>
 
+    <script type="module">
+      import { auth } from "./firebase.js";
+      import { signOut } from
+      "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+
+      window.logout = async () => {
+        await signOut(auth);
+        window.location.href = "admin-login.html";
+      };
+    </script>
+
     <!-- ADMIN PANEL -->
     <div class="admin-wrapper">
         <header class="admin-header">
-            <h1>Officer Control Panel</h1>
+            <div style="display:flex; align-items:center; flex-wrap:wrap; gap:0.75rem;">
+                <h1 data-i18n="admin.heading">Officer Control Panel</h1>
+                <a href="#officerApprovalsSection" id="pendingOfficersBadge" hidden style="display:none; padding:4px 12px; border-radius:20px; background:#fef3c7; color:#92400e; font-size:0.85rem; font-weight:600; text-decoration:none; border:1px solid #fcd34d; cursor:pointer;"></a>
+            </div>
+            <div style="margin-top: 0.75rem;">
+                <button type="button" id="addSampleDataBtn" class="btn btn-primary" data-i18n="admin.addSampleData" hidden>Add sample data</button>
+                <span id="sampleDataMsg" style="margin-left: 0.75rem; font-size: 0.9rem; font-weight: 600;"></span>
+            </div>
         </header>
 
         <div class="table-card">
             <table class="admin-table">
                 <thead>
                     <tr>
-                        <th>Image</th>
-                        <th>Issue</th>
-                        <th>Ward</th>
-                        <th>Date</th>
-                        <th>Status</th>
-                        <th>Update</th>
+                        <th data-i18n="admin.colImage">Image</th>
+                        <th data-i18n="admin.colComplaintId">Complaint ID</th>
+                        <th data-i18n="admin.colIssue">Issue</th>
+                        <th data-i18n="admin.colWard">Ward</th>
+                        <th data-i18n="admin.colDate">Date</th>
+                        <th data-i18n="admin.colPriority">Priority</th>
+                        <th data-i18n="admin.colStatus">Status</th>
+                        <th data-i18n="admin.colUpdate">Update</th>
                     </tr>
                 </thead>
 
@@ -59,9 +72,31 @@
 
             </table>
         </div>
+
+        <!-- ADMIN-ONLY OFFICER APPROVALS -->
+        <section id="officerApprovalsSection" style="margin-top: 2.5rem;" hidden>
+            <h2 style="margin-bottom: 1rem;" data-i18n="admin.approvalsHeading">Officer Approvals</h2>
+            <div class="table-card">
+                <table class="admin-table">
+                    <thead>
+                        <tr>
+                            <th data-i18n="admin.colName">Name</th>
+                            <th data-i18n="admin.colEmail">Email</th>
+                            <th data-i18n="admin.colDepartment">Department</th>
+                            <th data-i18n="admin.colWard">Ward</th>
+                            <th data-i18n="admin.colEmployeeId">Employee ID</th>
+                            <th data-i18n="admin.colPhone">Phone</th>
+                            <th data-i18n="admin.colAction">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="officerApprovalsBody"></tbody>
+                </table>
+            </div>
+        </section>
     </div>
 
     <!-- FIREBASE + MODULE SCRIPT -->
+    <script type="module" src="i18n.js"></script>
      <script type="module" src="admin-guard.js"></script>
     <script type="module" src="firebase.js"></script>
     <script type="module" src="script.js"></script>

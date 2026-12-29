@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>CivicWatch | Transparent Infrastructure Portal</title>
+    <title data-i18n="home.title">CivicWatch | Transparent Infrastructure Portal</title>
     <link rel="stylesheet" href="style.css">
 </head>
 
@@ -14,10 +14,14 @@
         <div class="nav-container">
             <a href="index.html" class="logo">CIVIC<span>WATCH</span></a>
             <div class="nav-links">
-                <a href="index.html" class="active">Home</a>
-                <a href="report.html">Report Issue</a>
-                <a href="issues.html">View Issues</a>
-                <a href="admin.html">Admin</a>
+                <a href="index.html" class="active" data-i18n="nav.home">Home</a>
+                <a href="report.html" data-i18n="nav.report">Report Issue</a>
+                <a href="issues.html" data-i18n="nav.issues">View Issues</a>
+                <a href="track.html" data-i18n="nav.track">Track Complaint</a>
+                <a href="admin.html" data-i18n="nav.admin">Admin</a>
+                <span class="lang-switcher" aria-label="Language">
+                    <button type="button" data-lang="en">EN</button><span>|</span><button type="button" data-lang="mr">मराठी</button><span>|</span><button type="button" data-lang="hi">हिंदी</button>
+                </span>
             </div>
         </div>
     </nav>
@@ -30,21 +34,21 @@
         <div class="overlay"></div>
 
         <div class="hero-content">
-            <h1>Transparent Civic Infrastructure Monitoring</h1>
-            <p>
+            <h1 data-i18n="home.heroTitle">Transparent Civic Infrastructure Monitoring</h1>
+            <p data-i18n="home.heroSubtitle">
                 Empowering citizens to report, track, and resolve
                 urban infrastructure challenges in real-time.
             </p>
             <div class="hero-btns">
-                <a href="report.html" class="btn btn-primary">Report an Issue</a>
-                <a href="issues.html" class="btn btn-secondary">Explore Dashboard</a>
+                <a href="report.html" class="btn btn-primary" data-i18n="home.reportBtn">Report an Issue</a>
+                <a href="issues.html" class="btn btn-secondary" data-i18n="home.exploreBtn">Explore Dashboard</a>
             </div>
         </div>
     </header>
 
     <!-- WARD PERFORMANCE SECTION -->
     <section class="dashboard-container">
-        <h2 style="text-align:center; margin-bottom:1.5rem">
+        <h2 style="text-align:center; margin-bottom:1.5rem" data-i18n="home.wardOverview">
             Ward Performance Overview
         </h2>
 
@@ -53,6 +57,7 @@
     </section>
 
     <!-- FIREBASE + SCRIPT (MODULE REQUIRED) -->
+    <script type="module" src="i18n.js"></script>
     <script type="module" src="firebase.js"></script>
     <script type="module" src="script.js"></script>
 

@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Report Issue | CivicWatch</title>
+    <title data-i18n="report.title">Report Issue | CivicWatch</title>
     <link rel="stylesheet" href="style.css">
 </head>
 
@@ -14,27 +14,32 @@
         <div class="nav-container">
             <a href="index.html" class="logo">CIVIC<span>WATCH</span></a>
             <div class="nav-links">
-                <a href="index.html">Home</a>
-                <a href="report.html" class="active">Report Issue</a>
-                <a href="issues.html">View Issues</a>
-                <a href="admin.html">Admin</a>
+                <a href="index.html" data-i18n="nav.home">Home</a>
+                <a href="report.html" class="active" data-i18n="nav.report">Report Issue</a>
+                <a href="issues.html" data-i18n="nav.issues">View Issues</a>
+                <a href="track.html" data-i18n="nav.track">Track Complaint</a>
+                <a href="admin.html" data-i18n="nav.admin">Admin</a>
+                <span class="lang-switcher" aria-label="Language">
+                    <button type="button" data-lang="en">EN</button><span>|</span><button type="button" data-lang="mr">मराठी</button><span>|</span><button type="button" data-lang="hi">हिंदी</button>
+                </span>
             </div>
         </div>
     </nav>
 
     <!-- FORM SECTION -->
-    <div class="form-overlay-container">
+    <div class="form-overlay-container" style="min-height: 100vh; height: auto; padding: 100px 16px 40px;">
         <img 
             src="https://images.unsplash.com/photo-1517090504586-fde19ea6066f?auto=format&fit=crop&w=1920&q=80"
             alt="City Background"
             class="bg-img"
+            style="inset: 0;"
         >
 
         <div class="card-container">
             <div class="form-card">
 
-                <h2>Lodge a Complaint</h2>
-                <p class="form-subtitle">
+                <h2 data-i18n="report.heading">Lodge a Complaint</h2>
+                <p class="form-subtitle" data-i18n="report.subtitle">
                     Help improve your city by reporting civic infrastructure issues.
                 </p>
 
@@ -42,48 +47,52 @@
                 <form id="reportForm">
 
                     <div class="form-group">
-                        <label>Issue Type <span>*</span></label>
+                        <label><span data-i18n="report.issueTypeLabel">Issue Type</span> <span>*</span></label>
                         <select id="issueType" required>
-                            <option value="">Select Issue</option>
-                            <option>Pothole</option>
-                            <option>Garbage Overflow</option>
-                            <option>Broken Streetlight</option>
-                            <option>Open Manhole</option>
-                            <option>Water Leakage</option>
+                            <option value="" data-i18n="report.selectIssue">Select Issue</option>
+                            <option value="Pothole" data-i18n="issue.Pothole">Pothole</option>
+                            <option value="Garbage Overflow" data-i18n="issue.Garbage Overflow">Garbage Overflow</option>
+                            <option value="Broken Streetlight" data-i18n="issue.Broken Streetlight">Broken Streetlight</option>
+                            <option value="Open Manhole" data-i18n="issue.Open Manhole">Open Manhole</option>
+                            <option value="Water Leakage" data-i18n="issue.Water Leakage">Water Leakage</option>
                         </select>
                     </div>
 
                     <div class="form-group">
-                        <label>Ward / Area <span>*</span></label>
+                        <label><span data-i18n="report.wardLabel">Ward / Area</span> <span>*</span></label>
                         <select id="ward" required>
-                            <option value="">Select Ward</option>
-                            <option>Ward A</option>
-                            <option>Ward B</option>
-                            <option>Ward C</option>
+                            <option value="" data-i18n="report.selectWard">Select Ward</option>
+                            <option value="Ward A" data-i18n="ward.Ward A">Ward A</option>
+                            <option value="Ward B" data-i18n="ward.Ward B">Ward B</option>
+                            <option value="Ward C" data-i18n="ward.Ward C">Ward C</option>
                         </select>
                     </div>
 
                     <div class="form-group">
-                        <label>Issue Description <span>*</span></label>
+                        <label><span data-i18n="report.descLabel">Issue Description</span> <span>*</span></label>
                         <textarea
                             id="description"
                             rows="4"
                             placeholder="Example: Garbage bins near main road have been overflowing for 3 days"
+                            data-i18n-placeholder="report.descPlaceholder"
                             required></textarea>
-                    </div>
-
-                    <div class="form-group">
-                        <label>Image URL (optional)</label>
-                        <input
-                            type="url"
-                            id="imageUrl"
-                            placeholder="Paste image link (Google Drive / WhatsApp)">
-                        <small class="hint-text">
-                            Optional — direct camera upload can be added later
+                        <small class="hint-text" data-i18n="report.descHint">
+                            Do not write your phone number or name here.
                         </small>
                     </div>
 
-                    <button type="submit" class="btn btn-primary btn-full">
+                    <div class="form-group">
+                        <label data-i18n="report.photoLabel">Upload Photo (optional)</label>
+                        <input
+                            type="file"
+                            id="imageFile"
+                            accept="image/*">
+                        <small class="hint-text" data-i18n="report.photoHint">
+                            Automatically resized and compressed before submitting
+                        </small>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary btn-full" data-i18n="report.submitBtn">
                         Submit Report
                     </button>
 
@@ -97,6 +106,7 @@
     </div>
 
     <!-- SCRIPTS -->
+    <script type="module" src="i18n.js"></script>
     <script type="module" src="firebase.js"></script>
     <script type="module" src="script.js"></script>
 

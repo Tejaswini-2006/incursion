@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title data-i18n="login.title">Staff Login | CivicWatch</title>
+    <link rel="stylesheet" href="style.css">
+    <style>
+        .auth-tabs {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 0.5rem;
+            margin-bottom: 1.25rem;
+        }
+        .auth-tab {
+            padding: 0.65rem 1rem;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            background: #f1f5f9;
+            color: #334155;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .auth-tab.active {
+            background: var(--primary);
+            color: #ffffff;
+            border-color: var(--primary);
+        }
+    </style>
+</head>
+
+<body class="form-page">
+
+    <!-- NAVBAR -->
+    <nav class="navbar">
+        <div class="nav-container">
+            <a href="index.html" class="logo">CIVIC<span>WATCH</span></a>
+            <div class="nav-links">
+                <a href="index.html" data-i18n="nav.home">Home</a>
+                <a href="report.html" data-i18n="nav.report">Report Issue</a>
+                <a href="issues.html" data-i18n="nav.issues">View Issues</a>
+                <a href="track.html" data-i18n="nav.track">Track Complaint</a>
+                <a href="admin.html" class="active" data-i18n="nav.admin">Admin</a>
+                <span class="lang-switcher" aria-label="Language">
+                    <button type="button" data-lang="en">EN</button><span>|</span><button type="button" data-lang="mr">मराठी</button><span>|</span><button type="button" data-lang="hi">हिंदी</button>
+                </span>
+            </div>
+        </div>
+    </nav>
+
+    <!-- STAFF LOGIN / REGISTER SECTION -->
+    <div class="form-overlay-container" style="min-height: 100vh; height: auto; padding: 100px 16px 40px;">
+        <img
+            src="https://images.unsplash.com/photo-1517090504586-fde19ea6066f?auto=format&fit=crop&w=1920&q=80"
+            alt="City Background"
+            class="bg-img"
+            style="inset: 0;"
+        >
+
+        <div class="card-container">
+            <div class="form-card">
+
+                <h2 data-i18n="login.heading">Staff Login</h2>
+                <p class="form-subtitle" data-i18n="login.subtitle">
+                    Sign in with your approved staff account or register as an officer.
+                </p>
+
+                <div class="auth-tabs" role="tablist">
+                    <button type="button" id="loginTab" class="auth-tab active" role="tab" aria-selected="true" data-i18n="login.tabLogin">
+                        Login
+                    </button>
+                    <button type="button" id="registerTab" class="auth-tab" role="tab" aria-selected="false" data-i18n="login.tabRegister">
+                        Register Officer
+                    </button>
+                </div>
+
+                <!-- LOGIN FORM -->
+                <form id="adminLoginForm">
+
+                    <div class="form-group">
+                        <label><span data-i18n="login.emailLabel">Email</span> <span>*</span></label>
+                        <input
+                            type="email"
+                            id="email"
+                            placeholder="officer@example.com"
+                            data-i18n-placeholder="login.emailPlaceholder"
+                            required>
+                    </div>
+
+                    <div class="form-group">
+                        <label><span data-i18n="login.passwordLabel">Password</span> <span>*</span></label>
+                        <input
+                            type="password"
+                            id="password"
+                            placeholder="Enter your password"
+                            data-i18n-placeholder="login.passwordPlaceholder"
+                            required>
+                        <div style="text-align:right; margin-top:0.45rem;">
+                            <a href="#" id="forgotPasswordLink" data-i18n="login.forgotPassword" style="font-size:0.88rem; color:var(--primary); text-decoration:none; font-weight:500;">Forgot password?</a>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary btn-full" data-i18n="login.signInBtn">
+                        Sign In
+                    </button>
+
+                </form>
+
+                <!-- REGISTER OFFICER FORM -->
+                <form id="registerOfficerForm" hidden>
+
+                    <div class="form-group">
+                        <label><span data-i18n="login.fullNameLabel">Full Name</span> <span>*</span></label>
+                        <input
+                            type="text"
+                            id="regName"
+                            placeholder="Enter your full name"
+                            data-i18n-placeholder="login.fullNamePlaceholder"
+                            required>
+                    </div>
+
+                    <div class="form-group">
+                        <label><span data-i18n="login.officialEmailLabel">Official Email</span> <span>*</span></label>
+                        <input
+                            type="email"
+                            id="regEmail"
+                            placeholder="officer@municipality.gov"
+                            data-i18n-placeholder="login.officialEmailPlaceholder"
+                            required>
+                    </div>
+
+                    <div class="form-group">
+                        <label><span data-i18n="login.newPasswordLabel">Password (min 6 characters)</span> <span>*</span></label>
+                        <input
+                            type="password"
+                            id="regPassword"
+                            placeholder="Create a password"
+                            data-i18n-placeholder="login.newPasswordPlaceholder"
+                            minlength="6"
+                            required>
+                    </div>
+
+                    <div class="form-group">
+                        <label><span data-i18n="login.departmentLabel">Department</span> <span>*</span></label>
+                        <select id="regDepartment" required>
+                            <option value="" data-i18n="login.selectDepartment">Select Department</option>
+                            <option value="Roads &amp; Infrastructure" data-i18n="dept.Roads &amp; Infrastructure">Roads &amp; Infrastructure</option>
+                            <option value="Sanitation" data-i18n="dept.Sanitation">Sanitation</option>
+                            <option value="Electrical / Streetlights" data-i18n="dept.Electrical / Streetlights">Electrical / Streetlights</option>
+                            <option value="Water Supply" data-i18n="dept.Water Supply">Water Supply</option>
+                            <option value="Drainage &amp; Sewerage" data-i18n="dept.Drainage &amp; Sewerage">Drainage &amp; Sewerage</option>
+                            <option value="General" data-i18n="dept.General">General</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label><span data-i18n="login.wardLabel">Ward</span> <span>*</span></label>
+                        <select id="regWard" required>
+                            <option value="" data-i18n="report.selectWard">Select Ward</option>
+                            <option value="Ward A" data-i18n="ward.Ward A">Ward A</option>
+                            <option value="Ward B" data-i18n="ward.Ward B">Ward B</option>
+                            <option value="Ward C" data-i18n="ward.Ward C">Ward C</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label><span data-i18n="login.employeeIdLabel">Employee ID</span> <span>*</span></label>
+                        <input
+                            type="text"
+                            id="regEmployeeId"
+                            placeholder="e.g. EMP-1042"
+                            data-i18n-placeholder="login.employeeIdPlaceholder"
+                            required>
+                    </div>
+
+                    <div class="form-group">
+                        <label><span data-i18n="login.phoneLabel">Phone</span> <span>*</span></label>
+                        <input
+                            type="tel"
+                            id="regPhone"
+                            placeholder="e.g. 9876543210"
+                            data-i18n-placeholder="login.phonePlaceholder"
+                            required>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary btn-full" data-i18n="login.registerBtn">
+                        Submit Registration
+                    </button>
+
+                </form>
+
+                <!-- STATUS MESSAGE -->
+                <p id="loginMessage" class="form-message"></p>
+
+            </div>
+        </div>
+    </div>
+
+    <!-- FIREBASE AUTH + FIRESTORE -->
+    <script type="module">
+        import { auth, db } from "./firebase.js";
+        import { t } from "./i18n.js";
+        import {
+            signInWithEmailAndPassword,
+            createUserWithEmailAndPassword,
+            sendPasswordResetEmail,
+            signOut
+        } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+        import {
+            doc,
+            getDoc,
+            setDoc,
+            Timestamp
+        } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+        const loginTab = document.getElementById("loginTab");
+        const registerTab = document.getElementById("registerTab");
+        const loginForm = document.getElementById("adminLoginForm");
+        const registerForm = document.getElementById("registerOfficerForm");
+        const loginMessage = document.getElementById("loginMessage");
+
+        let lastMessageState = null;
+
+        function getAuthErrorKey(err) {
+            const code = err && err.code ? err.code : "";
+            console.error("Firebase Auth error code:", code, err);
+            switch (code) {
+                case "auth/invalid-credential":
+                    return { key: "login.errInvalidCredential" };
+                case "auth/operation-not-allowed":
+                    return { key: "login.errOperationNotAllowed" };
+                case "auth/too-many-requests":
+                    return { key: "login.errTooManyRequests" };
+                case "auth/network-request-failed":
+                    return { key: "login.errNetwork" };
+                default:
+                    return { raw: code || (err && err.message) || t("login.errDefault") };
+            }
+        }
+
+        function showMessageKey(key, color) {
+            lastMessageState = key ? { key, color } : null;
+            loginMessage.innerText = key ? t(key) : "";
+            loginMessage.style.color = color;
+        }
+
+        function showMessageRaw(text, color) {
+            lastMessageState = text ? { raw: text, color } : null;
+            loginMessage.innerText = text;
+            loginMessage.style.color = color;
+        }
+
+        window.addEventListener("languagechange", () => {
+            if (!lastMessageState) return;
+            if (lastMessageState.key) {
+                loginMessage.innerText = t(lastMessageState.key);
+                loginMessage.style.color = lastMessageState.color;
+            }
+        });
+
+        function switchTab(mode) {
+            const isLogin = mode === "login";
+            loginTab.classList.toggle("active", isLogin);
+            registerTab.classList.toggle("active", !isLogin);
+            loginTab.setAttribute("aria-selected", String(isLogin));
+            registerTab.setAttribute("aria-selected", String(!isLogin));
+            loginForm.hidden = !isLogin;
+            registerForm.hidden = isLogin;
+            showMessageKey("", "");
+        }
+
+        loginTab.addEventListener("click", () => switchTab("login"));
+        registerTab.addEventListener("click", () => switchTab("register"));
+
+        const forgotPasswordLink = document.getElementById("forgotPasswordLink");
+        if (forgotPasswordLink) {
+            forgotPasswordLink.addEventListener("click", async (e) => {
+                e.preventDefault();
+                const email = document.getElementById("email").value.trim();
+                if (!email) {
+                    showMessageKey("login.enterEmailForReset", "red");
+                    return;
+                }
+                showMessageKey("", "");
+                try {
+                    await sendPasswordResetEmail(auth, email);
+                    showMessageKey("login.resetEmailSent", "green");
+                } catch (err) {
+                    const errInfo = getAuthErrorKey(err);
+                    if (errInfo.key) {
+                        showMessageKey(errInfo.key, "red");
+                    } else {
+                        showMessageRaw(errInfo.raw, "red");
+                    }
+                }
+            });
+        }
+
+        // Show message if redirected from admin-guard.js
+        const params = new URLSearchParams(window.location.search);
+        const reason = params.get("reason");
+        if (reason === "pending") {
+            showMessageKey("login.awaitingApproval", "red");
+        } else if (reason === "rejected") {
+            showMessageKey("login.accountRejected", "red");
+        } else if (reason === "no-profile") {
+            showMessageKey("login.noProfile", "red");
+        }
+
+        loginForm.addEventListener("submit", async (e) => {
+            e.preventDefault();
+
+            const email = document.getElementById("email").value.trim();
+            const password = document.getElementById("password").value;
+
+            showMessageKey("", "");
+
+            try {
+                const cred = await signInWithEmailAndPassword(auth, email, password);
+                const profileSnap = await getDoc(doc(db, "users", cred.user.uid));
+
+                if (!profileSnap.exists()) {
+                    await signOut(auth);
+                    showMessageKey("login.noProfile", "red");
+                    return;
+                }
+
+                const profile = profileSnap.data();
+                const isAllowed =
+                    profile.role === "admin" ||
+                    (profile.role === "officer" && profile.status === "approved");
+
+                if (isAllowed) {
+                    window.location.href = "admin.html";
+                    return;
+                }
+
+                await signOut(auth);
+                if (profile.role === "officer" && profile.status === "pending") {
+                    showMessageKey("login.awaitingApproval", "red");
+                } else if (profile.role === "officer" && profile.status === "rejected") {
+                    showMessageKey("login.accountRejected", "red");
+                } else {
+                    showMessageKey("login.noProfile", "red");
+                }
+            } catch (err) {
+                const errInfo = getAuthErrorKey(err);
+                if (errInfo.key) {
+                    showMessageKey(errInfo.key, "red");
+                } else {
+                    showMessageRaw(errInfo.raw, "red");
+                }
+            }
+        });
+
+        registerForm.addEventListener("submit", async (e) => {
+            e.preventDefault();
+
+            const name = document.getElementById("regName").value.trim();
+            const email = document.getElementById("regEmail").value.trim();
+            const password = document.getElementById("regPassword").value;
+            const department = document.getElementById("regDepartment").value;
+            const ward = document.getElementById("regWard").value;
+            const employeeId = document.getElementById("regEmployeeId").value.trim();
+            const phone = document.getElementById("regPhone").value.trim();
+
+            showMessageKey("", "");
+
+            try {
+                const cred = await createUserWithEmailAndPassword(auth, email, password);
+
+                await setDoc(doc(db, "users", cred.user.uid), {
+                    name,
+                    email,
+                    department,
+                    ward,
+                    employeeId,
+                    phone,
+                    role: "officer",
+                    status: "pending",
+                    createdAt: Timestamp.now()
+                });
+
+                await signOut(auth);
+                registerForm.reset();
+                showMessageKey("login.regSubmitted", "green");
+            } catch (err) {
+                const errInfo = getAuthErrorKey(err);
+                if (errInfo.key) {
+                    showMessageKey(errInfo.key, "red");
+                } else {
+                    showMessageRaw(errInfo.raw, "red");
+                }
+            }
+        });
+    </script>
+
+</body>
+</html>

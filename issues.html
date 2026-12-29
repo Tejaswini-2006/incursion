@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Public Dashboard | CivicWatch</title>
+    <title data-i18n="issues.title">Public Dashboard | CivicWatch</title>
     <link rel="stylesheet" href="style.css">
 </head>
 
@@ -14,10 +14,14 @@
         <div class="nav-container">
             <a href="index.html" class="logo">CIVIC<span>WATCH</span></a>
             <div class="nav-links">
-                <a href="index.html">Home</a>
-                <a href="report.html">Report Issue</a>
-                <a href="issues.html" class="active">View Issues</a>
-                <a href="admin.html">Admin</a>
+                <a href="index.html" data-i18n="nav.home">Home</a>
+                <a href="report.html" data-i18n="nav.report">Report Issue</a>
+                <a href="issues.html" class="active" data-i18n="nav.issues">View Issues</a>
+                <a href="track.html" data-i18n="nav.track">Track Complaint</a>
+                <a href="admin.html" data-i18n="nav.admin">Admin</a>
+                <span class="lang-switcher" aria-label="Language">
+                    <button type="button" data-lang="en">EN</button><span>|</span><button type="button" data-lang="mr">मराठी</button><span>|</span><button type="button" data-lang="hi">हिंदी</button>
+                </span>
             </div>
         </div>
     </nav>
@@ -28,7 +32,8 @@
 
             <!-- PUBLIC ISSUES -->
             <section class="issues-feed">
-                <h2>Recent Public Reports</h2>
+                <h2 data-i18n="issues.heading">Recent Public Reports</h2>
+                <p data-i18n="issues.priorityInfo" style="color:#64748b; font-size:0.9rem; margin:0.35rem 0 1.25rem;">Sorted by priority score (severity, reports, and days pending). Resolved issues appear last.</p>
                 <!-- REQUIRED ID -->
                 <div id="issuesGrid" class="issues-grid"></div>
             </section>
@@ -36,7 +41,7 @@
             <!-- WARD PERFORMANCE -->
             <aside class="sidebar">
                 <div class="stats-card">
-                    <h3>Ward Performance</h3>
+                    <h3 data-i18n="issues.wardPerf">Ward Performance</h3>
                     <!-- REQUIRED ID -->
                     <div id="wardDashboard"></div>
                 </div>
@@ -46,6 +51,7 @@
     </main>
 
     <!-- FIREBASE + SCRIPT (MODULE REQUIRED) -->
+    <script type="module" src="i18n.js"></script>
     <script type="module" src="firebase.js"></script>
     <script type="module" src="script.js"></script>
 
