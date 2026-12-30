@@ -934,37 +934,71 @@ function initTrackPage() {
 }
 
 /* =====================================================================
- * 4. GOVERNANCE.HTML — Overview & Closure Reviews (isSynthetic ONLY)
+ * 4. GOVERNANCE.HTML — Simplified 5-Tab Workspace (Plain Words, >=15px)
  * ===================================================================== */
 function initGovernancePage() {
   const overviewEl = document.getElementById("governanceOverview");
   const closureEl = document.getElementById("governanceClosureReviews");
   if (!overviewEl || !closureEl) return;
 
-  let syntheticCases = [];
+  let allComplaints = [];
   let selectedId = null;
   let simChain = [];
   let simVerify = null;
 
-  async function loadSyntheticCasesFromFirestore() {
+  function plainWordStatus(code) {
+    const map = {
+      "VERIFIED_CLOSED": "Verified and closed",
+      "REOPENED_WARRANTY": "Reopened within 30 days",
+      "REOPENED_CITIZEN_REJECTED": "Reopened by citizen",
+      "EVIDENCE_REJECTED": "Photo proof rejected",
+      "AWAITING_COMMUNITY_FALLBACK": "Waiting for community check",
+      "RESOLUTION_PENDING_LOCKS": "Waiting for verification",
+      "SLA_BREACHED_L1": "Deadline missed - Level 1",
+      "SLA_BREACHED_L2": "Deadline missed - Level 2",
+      "SLA_BREACHED_L3": "Deadline missed - Level 3",
+      "ADMIN_OVERRIDE": "Closed by admin override",
+      "Resolution Submitted": "Fix submitted",
+      "Reopened": "Reopened",
+      "Resolved": "Closed",
+      "OPEN": "Open"
+    };
+    return map[code] || tValue("status", code) || "Open";
+  }
+
+  function plainLockChip(label, status) {
+    let cls = "gw3-warn";
+    let word = "Waiting";
+    if (status === "PASSED" || status === "FALLBACK_72H") {
+      cls = "gw3-pass";
+      word = status === "FALLBACK_72H" ? "Passed (72h rule)" : "Passed";
+    } else if (status === "REJECTED" || status === "DISPUTED") {
+      cls = "gw3-fail";
+      word = status === "DISPUTED" ? "Disputed" : "Rejected";
+    }
+    return `<span class="gw3-pill ${cls}" style="font-size:13px;">${escapeHtml(label)}: ${escapeHtml(word)}</span>`;
+  }
+
+  function plainOfficerLabel(code) {
+    if (!code || code === "OFF-000" || code === "Unassigned") return "Unassigned";
+    const num = String(code).replace(/^OFF-/i, "");
+    return /^\d+$/.test(num) ? `Officer #${num}` : String(code);
+  }
+
+  async function loadComplaintsFromFirestore() {
     try {
-      const q = query(collection(db, "Complaints"), where("isSynthetic", "==", true));
-      const snap = await getDocs(q);
-      syntheticCases = snap.docs
+      const snap = await getDocs(collection(db, "Complaints"));
+      allComplaints = snap.docs
         .map((d) => ({ id: d.id, ...d.data() }))
         .sort((a, b) => (b.scenarioLabel ? 1 : 0) - (a.scenarioLabel ? 1 : 0));
-      if (!selectedId && syntheticCases.length > 0) {
-        await loadSyntheticInspector(syntheticCases[0]);
-        return;
-      }
     } catch (err) {
-      console.error("Error loading synthetic cases from Firestore:", err);
-      syntheticCases = [];
+      console.error("Error loading governance complaints:", err);
+      allComplaints = [];
     }
     renderGovernance();
   }
 
-  async function loadSyntheticInspector(item) {
+  async function loadCaseInspector(item) {
     if (!item) return;
     selectedId = item.id;
     try {
@@ -977,113 +1011,144 @@ function initGovernancePage() {
   }
 
   function renderGovernance() {
-    const overviewTrust = computeTrustScore(syntheticCases);
-    const byDept = computeGroupedTrustScores(syntheticCases, "department");
-    const activeCase = syntheticCases.find((c) => c.id === selectedId) || syntheticCases[0];
+    const overviewTrust = computeTrustScore(allComplaints);
+    const byDept = computeGroupedTrustScores(allComplaints, "department");
+    const score = overviewTrust.trustScore;
+    const scoreLabel = score >= 75 ? "Good" : score >= 50 ? "Needs attention" : "Poor";
+    const scoreColor = score >= 75 ? "#166534" : score >= 50 ? "#9a3412" : "#991b1b";
+    const scoreBg = score >= 75 ? "#dcfce7" : score >= 50 ? "#ffedd5" : "#fee2e2";
+    const scoreSummary = score >= 75
+      ? "Most issues are verified and completed on time."
+      : score >= 50
+      ? "Some departments need faster follow-through and stronger proof checks."
+      : "Too many complaints are overdue or missing verified proof.";
 
-    overviewEl.innerHTML = `
-      <div class="gw3-panel" style="margin-top:0;">
-        <div class="gw3-head">
-          <div>
-            <h2 style="margin:0; font-size:1.2rem;">${escapeHtml(t("gov.tabOverview"))}</h2>
-            <p style="font-size:0.84rem; color:#64748b; margin:0.2rem 0 0;">${escapeHtml(t("gw3.adminGovSubtitle"))}</p>
+    // ---------- 1. OVERVIEW (4 KPI cards + 1 Trust Score card + 1 Department bar chart) ----------
+    overviewEl.innerHTML = allComplaints.length === 0
+      ? `<div class="gw3-panel" style="margin-top:0;"><p style="font-size:15px; color:#64748b;">No complaints yet. Add sample data from the Admin page to populate this overview.</p></div>`
+      : `
+        <div class="gov-kpi-grid">
+          <div class="gov-kpi-card">
+            <div class="gov-kpi-label">Verified closures</div>
+            <div class="gov-kpi-value">${overviewTrust.verifiedClosurePct}%</div>
           </div>
-          <span class="gw3-demo-pill">${escapeHtml(t("gw3.adminGovBadge"))} (${syntheticCases.length})</span>
+          <div class="gov-kpi-card">
+            <div class="gov-kpi-label">Deadlines met</div>
+            <div class="gov-kpi-value">${overviewTrust.slaCompliancePct}%</div>
+          </div>
+          <div class="gov-kpi-card">
+            <div class="gov-kpi-label">Fixes that lasted 30 days</div>
+            <div class="gov-kpi-value">${overviewTrust.durabilityPct}%</div>
+          </div>
+          <div class="gov-kpi-card">
+            <div class="gov-kpi-label">Citizen rating</div>
+            <div class="gov-kpi-value">${overviewTrust.avgRating} / 5</div>
+          </div>
         </div>
 
-        ${syntheticCases.length === 0
-          ? `<p style="font-size:0.88rem; color:#64748b;">No seeded sample complaints found in Firestore. An admin can click <strong>Add sample data</strong> on <code>admin.html</code> to seed 30 realistic complaints.</p>`
-          : `<div class="gw3-grid">
-              <div class="gw3-card">
-                <h4>${escapeHtml(t("gw3.portfolioTrust"))}</h4>
-                <p style="font-size:1.5rem; font-weight:800; color:var(--navy);">${overviewTrust.trustScore} / 100</p>
-                <p>${escapeHtml(t("gw3.verifiedClosure", { pct: overviewTrust.verifiedClosurePct }))} &bull; ${escapeHtml(t("gw3.slaShort", { pct: overviewTrust.slaCompliancePct }))} &bull; ${escapeHtml(t("gw3.durability", { pct: overviewTrust.durabilityPct }))} &bull; ${escapeHtml(t("gw3.rating", { rating: overviewTrust.avgRating }))}</p>
-                <div>${overviewTrust.flags.map((f) => `<span class="gw3-flag">${escapeHtml(f.label)}</span>`).join("")}</div>
-              </div>
+        <div class="gw3-panel" style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:1rem;">
+          <div>
+            <div class="gov-kpi-label">Overall Trust Score</div>
+            <div style="display:flex; align-items:center; gap:0.75rem; margin-top:0.25rem;">
+              <span style="font-size:2.2rem; font-weight:800; color:var(--navy);">${score} / 100</span>
+              <span style="padding:5px 14px; border-radius:999px; font-size:15px; font-weight:700; background:${scoreBg}; color:${scoreColor};">${scoreLabel}</span>
+            </div>
+            <p style="font-size:15px; color:#475569; margin-top:0.4rem;">${escapeHtml(scoreSummary)}</p>
+          </div>
+        </div>
 
-              <div class="gw3-card">
-                <h4>${escapeHtml(t("gw3.deptBreakdown"))}</h4>
-                ${byDept
-                  .map(
-                    (d) => `<p><strong>${escapeHtml(tValue("dept", d.name))}:</strong> ${d.trustScore}/100 (${escapeHtml(t("gw3.slaShort", { pct: d.slaCompliancePct }))})</p>`
-                  )
-                  .join("")}
+        <div class="gw3-panel">
+          <h2 style="font-size:1.2rem; color:var(--navy); margin-bottom:1rem;">Department Scores</h2>
+          ${byDept.map((d) => `
+            <div class="gov-bar-row">
+              <div class="gov-bar-header">
+                <span>${escapeHtml(tValue("dept", d.name))}</span>
+                <span>${d.trustScore} / 100</span>
               </div>
-            </div>`}
-      </div>
-    `;
+              <div class="gov-bar-track">
+                <div class="gov-bar-fill" style="width:${d.trustScore}%;"></div>
+              </div>
+            </div>
+          `).join("")}
+        </div>
+      `;
 
+    // ---------- 2. CLOSURES (Simple cards + 3 colored lock chips + Open details) ----------
+    const reviewQueue = allComplaints.filter(
+      (c) => c.status === "Resolution Submitted" || Boolean(c.scenarioLabel) || c.status === "REOPENED_WARRANTY"
+    );
+    const activeCase = reviewQueue.find((c) => c.id === selectedId) || null;
     const activeLocks = activeCase ? evaluateThreeLocks(activeCase.closure || activeCase.lockState || {}) : null;
-    const activeSla = activeCase ? evaluateSLA(activeCase) : null;
-    const scenarioCards = syntheticCases.filter((c) => Boolean(c.scenarioLabel));
-    const displayCases = scenarioCards.length > 0 ? scenarioCards : syntheticCases.slice(0, 5);
 
     closureEl.innerHTML = `
       <div class="gw3-panel" style="margin-top:0;">
-        <div class="gw3-head">
-          <h2 style="margin:0; font-size:1.2rem;">${escapeHtml(t("gw3.casesHeading"))}</h2>
-          <span class="gw3-demo-pill">${escapeHtml(t("gw3.adminGovBadge"))} (Firestore)</span>
-        </div>
-        ${displayCases.length === 0
-          ? `<p style="font-size:0.88rem; color:#64748b;">No synthetic scenario documents in Firestore yet. Click <strong>Add sample data</strong> on <code>admin.html</code>.</p>`
+        <h2 style="font-size:1.2rem; color:var(--navy); margin-bottom:0.85rem;">Closures Awaiting Review</h2>
+        ${reviewQueue.length === 0
+          ? `<p style="font-size:15px; color:#64748b;">No complaints are currently awaiting closure review.</p>`
           : `<div class="gw3-grid">
-              ${displayCases
-                .map((d) => {
-                  const sla = evaluateSLA(d);
-                  const locks = evaluateThreeLocks(d.closure || d.lockState || {});
-                  const isSelected = activeCase && d.id === activeCase.id;
-                  return `
-                    <div class="gw3-card" style="${isSelected ? "border:2px solid var(--primary);" : ""}">
-                      <h4>${escapeHtml(d.scenarioLabel || d.issueType)}</h4>
-                      <p><code>${escapeHtml(d.complaintId)}</code> &bull; ${escapeHtml(tValue("ward", d.ward))}</p>
-                      <p>SLA: ${sla.isBreached ? `<span class="gw3-pill gw3-fail">${escapeHtml(sla.escalatedStatus)}</span>` : `<span class="gw3-pill gw3-pass">${escapeHtml(sla.label)}</span>`}</p>
-                      <p><strong>${escapeHtml(locks.derivedStatus)}</strong></p>
-                      <div class="gw3-actions">
-                        <button type="button" class="gw3-btn ${isSelected ? "gw3-btn-primary" : ""}" data-select-synthetic="${escapeHtml(d.id)}">${escapeHtml(t("gw3.openInspector"))}</button>
-                      </div>
+              ${reviewQueue.map((d) => {
+                const locks = evaluateThreeLocks(d.closure || d.lockState || {});
+                return `
+                  <div class="gw3-card" style="background:var(--white); display:flex; flex-direction:column; gap:0.5rem;">
+                    <div style="font-size:13px; color:#64748b;">${escapeHtml(d.complaintId || d.id)}</div>
+                    <h4 style="font-size:16px; margin:0;">${escapeHtml(tValue("issue", d.issueType))}</h4>
+                    <div style="display:flex; flex-wrap:wrap; gap:0.35rem;">
+                      ${plainLockChip("Photo proof", locks.lock1.status)}
+                      ${plainLockChip("Citizen", locks.lock2.status)}
+                      ${plainLockChip("Community", locks.lock3.status)}
                     </div>
-                  `;
-                })
-                .join("")}
+                    <div class="gw3-actions" style="margin-top:auto;">
+                      <button type="button" class="gw3-btn gw3-btn-primary" style="font-size:14px;" data-open-closure="${escapeHtml(d.id)}">Open details</button>
+                    </div>
+                  </div>
+                `;
+              }).join("")}
             </div>`}
 
         ${activeCase && activeLocks ? `
-          <div class="gw3-card" style="margin-top:1rem; background:var(--white);">
-            <div class="gw3-head" style="margin-bottom:0.5rem;">
-              <h3 style="margin:0; font-size:1rem;">${escapeHtml(activeCase.scenarioLabel || activeCase.issueType)} (${escapeHtml(activeCase.complaintId)})</h3>
-              <span class="gw3-pill ${activeLocks.allPassed ? "gw3-pass" : "gw3-warn"}">${escapeHtml(activeLocks.derivedStatus)}</span>
+          <div class="gw3-card" style="margin-top:1.25rem; background:var(--white); border:2px solid var(--primary);">
+            <div class="gw3-head">
+              <div>
+                <h3 style="margin:0; font-size:1.1rem;">${escapeHtml(tValue("issue", activeCase.issueType))} — ${escapeHtml(activeCase.complaintId || activeCase.id)}</h3>
+                <p style="font-size:14px; color:#64748b; margin-top:2px;">${escapeHtml(tValue("ward", activeCase.ward))} &bull; ${escapeHtml(plainWordStatus(activeLocks.derivedStatus))}</p>
+              </div>
+              <button type="button" id="closeClosureDetailBtn" class="gw3-btn">Close</button>
             </div>
-            <p>${escapeHtml(maskPII(activeCase.description))}</p>
-            <p><strong>SLA:</strong> ${escapeHtml(activeSla.tier)} (${escapeHtml(activeSla.label)}) — ${activeSla.isBreached ? escapeHtml(activeSla.escalatedStatus) : escapeHtml(t("gw3.withinSla", { time: formatHours(activeSla.remainingHours) }))}</p>
-            <div class="gw3-grid" style="margin-top:0.65rem;">
+            <p style="font-size:15px; color:#334155;">${escapeHtml(maskPII(activeCase.description))}</p>
+            <div class="gw3-grid" style="margin-top:0.85rem;">
               <div class="gw3-card">
-                <h4>${escapeHtml(t("gw3.lock1Title"))}: ${escapeHtml(activeLocks.lock1.status)}</h4>
-                <p>${escapeHtml(activeLocks.lock1.hashCheck.note)}</p>
+                <h4>Photo proof</h4>
+                <p style="font-size:14px;">${escapeHtml(activeLocks.lock1.hashCheck.note)}</p>
               </div>
               <div class="gw3-card">
-                <h4>${escapeHtml(t("gw3.lock2Title"))}: ${escapeHtml(activeLocks.lock2.status)}</h4>
-                <p>${escapeHtml(activeLocks.lock2.note)}</p>
+                <h4>Citizen</h4>
+                <p style="font-size:14px;">${escapeHtml(activeLocks.lock2.note)}</p>
               </div>
               <div class="gw3-card">
-                <h4>${escapeHtml(t("gw3.lock3Title"))}: ${escapeHtml(activeLocks.lock3.status)}</h4>
-                <p>${escapeHtml(activeLocks.lock3.note)}</p>
+                <h4>Community</h4>
+                <p style="font-size:14px;">${escapeHtml(activeLocks.lock3.note)}</p>
               </div>
             </div>
-            <div class="gw3-actions" style="margin-top:0.75rem;">
-              <button type="button" id="govSimVerify" class="gw3-btn gw3-btn-primary">${escapeHtml(t("gw3.verifyChainBtn"))}</button>
-              <button type="button" id="govSimTamper" class="gw3-btn gw3-btn-danger">${escapeHtml(t("gw3.tamperCheckBtn"))}</button>
+            <div class="gw3-actions" style="margin-top:0.85rem;">
+              <button type="button" id="govSimVerify" class="gw3-btn gw3-btn-primary">Check record integrity</button>
+              <button type="button" id="govSimTamper" class="gw3-btn gw3-btn-danger">Test tamper alert</button>
             </div>
-            ${simVerify ? `<p style="margin-top:0.4rem; font-size:0.82rem; color:${simVerify.valid ? "#15803d" : "#dc2626"};"><strong>${escapeHtml(simVerify.valid ? t("gw3.chainVerified") : t("gw3.tamperDetected"))}:</strong> ${escapeHtml(simVerify.reason)}</p>` : ""}
+            ${simVerify ? `<p style="margin-top:0.5rem; font-size:14px; color:${simVerify.valid ? "#166534" : "#991b1b"};"><strong>${simVerify.valid ? "Record intact:" : "Change detected:"}</strong> ${escapeHtml(simVerify.reason)}</p>` : ""}
           </div>
         ` : ""}
       </div>
     `;
 
-    closureEl.querySelectorAll("button[data-select-synthetic]").forEach((btn) => {
+    closureEl.querySelectorAll("button[data-open-closure]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        const match = syntheticCases.find((c) => c.id === btn.dataset.selectSynthetic);
-        if (match) loadSyntheticInspector(match);
+        const match = reviewQueue.find((c) => c.id === btn.dataset.openClosure);
+        if (match) loadCaseInspector(match);
       });
+    });
+
+    document.getElementById("closeClosureDetailBtn")?.addEventListener("click", () => {
+      selectedId = null;
+      renderGovernance();
     });
 
     document.getElementById("govSimVerify")?.addEventListener("click", async () => {
@@ -1100,6 +1165,7 @@ function initGovernancePage() {
     });
   }
 
+  // ---------- 3. NOTICES (inside Audit and Notices tab) ----------
   function initNoticesTab() {
     const noticesEl = document.getElementById("governanceNotices");
     if (!noticesEl) return;
@@ -1113,27 +1179,27 @@ function initGovernancePage() {
         <div class="gw3-panel" style="margin-top:0;">
           <div class="gw3-head">
             <div>
-              <h2 style="margin:0; font-size:1.2rem;">${escapeHtml(t("gov.tabNotices"))}</h2>
-              ${sweepStatusMsg ? `<p style="font-size:0.82rem; color:#15803d; margin-top:0.2rem;">${escapeHtml(sweepStatusMsg)}</p>` : ""}
+              <h2 style="margin:0; font-size:1.2rem; color:var(--navy);">Escalation Notices</h2>
+              ${sweepStatusMsg ? `<p style="font-size:14px; color:#166534; margin-top:0.2rem;">${escapeHtml(sweepStatusMsg)}</p>` : ""}
             </div>
-            <button type="button" id="gw3RunSweepBtn" class="gw3-btn gw3-btn-primary">${escapeHtml(t("notice.sweepBtn"))}</button>
+            <button type="button" id="gw3RunSweepBtn" class="gw3-btn gw3-btn-primary">Check for overdue issues</button>
           </div>
           ${cachedNotices.length === 0
-            ? `<p style="font-size:0.88rem; color:#64748b;">${escapeHtml(t("notice.empty"))}</p>`
+            ? `<p style="font-size:15px; color:#64748b;">No escalation notices yet.</p>`
             : `<div class="gw3-grid">
                 ${cachedNotices.map((n, idx) => {
                   const bodyText = (n.text && (n.text[lang] || n.text.en)) || "";
                   return `
                     <div class="gw3-card">
                       <div style="display:flex; justify-content:space-between; align-items:center; gap:0.4rem;">
-                        <h4>${escapeHtml(n.complaintId || n.id)}</h4>
-                        <span class="gw3-pill gw3-fail">${escapeHtml(n.fromLevel || "L1")} &rarr; ${escapeHtml(n.toLevel || "L2")}</span>
+                        <h4 style="font-size:15px;">${escapeHtml(n.complaintId || n.id)}</h4>
+                        <span class="gw3-pill gw3-fail">${escapeHtml(n.hoursOverdue)}h late</span>
                       </div>
-                      <p><strong>${escapeHtml(tValue("dept", n.department))}</strong> &bull; ${escapeHtml(t("notice.overdue", { hours: n.hoursOverdue }))}</p>
-                      <textarea class="gw3-rti-box" style="min-height:140px;" readonly>${escapeHtml(bodyText)}</textarea>
+                      <p style="font-size:14px;"><strong>${escapeHtml(tValue("dept", n.department))}</strong></p>
+                      <textarea class="gw3-rti-box" style="min-height:130px; font-size:14px;" readonly>${escapeHtml(bodyText)}</textarea>
                       <div class="gw3-actions">
-                        <button type="button" class="gw3-btn" data-copy-notice="${idx}">${escapeHtml(t("gw3.copyDraft"))}</button>
-                        <button type="button" class="gw3-btn gw3-btn-primary" data-download-notice="${idx}">${escapeHtml(t("gw3.downloadTxt"))}</button>
+                        <button type="button" class="gw3-btn" data-copy-notice="${idx}">Copy</button>
+                        <button type="button" class="gw3-btn gw3-btn-primary" data-download-notice="${idx}">Download</button>
                       </div>
                     </div>
                   `;
@@ -1148,7 +1214,7 @@ function initGovernancePage() {
           const count = typeof window.runCivicWatchEscalationSweep === "function"
             ? await window.runCivicWatchEscalationSweep()
             : 0;
-          sweepStatusMsg = t("notice.sweepDone", { count });
+          sweepStatusMsg = `Checked all open issues (${count} new notice(s)).`;
           await loadNotices();
         } finally {
           e.target.disabled = false;
@@ -1160,8 +1226,8 @@ function initGovernancePage() {
           const n = cachedNotices[Number(btn.dataset.copyNotice)];
           const text = (n && n.text && (n.text[getLang()] || n.text.en)) || "";
           await copyRTIDraft(text);
-          btn.textContent = t("issues.copied");
-          setTimeout(() => { btn.textContent = t("gw3.copyDraft"); }, 1500);
+          btn.textContent = "Copied!";
+          setTimeout(() => { btn.textContent = "Copy"; }, 1500);
         });
       });
 
@@ -1169,7 +1235,7 @@ function initGovernancePage() {
         btn.addEventListener("click", () => {
           const n = cachedNotices[Number(btn.dataset.downloadNotice)];
           const text = (n && n.text && (n.text[getLang()] || n.text.en)) || "";
-          downloadRTIDraft(`NOTICE_${n.complaintId || n.id}_${n.toLevel || "ESC"}_${getLang()}.txt`, text);
+          downloadRTIDraft(`NOTICE_${n.complaintId || n.id}_${getLang()}.txt`, text);
         });
       });
     }
@@ -1196,12 +1262,14 @@ function initGovernancePage() {
     loadNotices();
   }
 
+  // ---------- 4. PATTERNS (Info tooltips, exclude Unassigned, Top-5 review table + Show all) ----------
   function initPatternsTab() {
     const el = document.getElementById("governancePatterns");
     if (!el) return;
 
     let liveList = [];
     let reviewDecisions = {};
+    let showAllReviews = false;
 
     async function loadPatternsData() {
       try {
@@ -1218,28 +1286,32 @@ function initGovernancePage() {
       renderPatterns();
     }
 
-    function renderTable(title, colHeader, rows) {
+    function infoTip(text) {
+      return `<span class="gov-info-icon" title="${escapeHtml(text)}" aria-label="${escapeHtml(text)}">i</span>`;
+    }
+
+    function renderTable(title, colHeader, rows, isOfficer) {
       return `
-        <h3 style="margin:1rem 0 0.5rem; font-size:1rem;">${escapeHtml(title)}</h3>
+        <h3 style="margin:1.25rem 0 0.6rem; font-size:1.05rem;">${escapeHtml(title)}</h3>
         <div class="table-card" style="overflow-x:auto;">
-          <table class="admin-table">
+          <table class="admin-table" style="font-size:15px;">
             <thead>
               <tr>
                 <th>${escapeHtml(colHeader)}</th>
-                <th>Median days to close<br><small style="font-weight:400; color:#64748b;">median(closedAt − createdAt)</small></th>
-                <th>SLA breach rate<br><small style="font-weight:400; color:#64748b;">breached / total × 100</small></th>
-                <th>Escalation count<br><small style="font-weight:400; color:#64748b;">count(level &gt; 0)</small></th>
-                <th>Citizen rejection rate<br><small style="font-weight:400; color:#64748b;">rejected / lock2 × 100</small></th>
-                <th>Suspicious closure rate<br><small style="font-weight:400; color:#64748b;">flagged / closed × 100</small></th>
-                <th>Review Status</th>
+                <th>Median days to close ${infoTip("Formula: median(closed date - reported date)")}</th>
+                <th>Deadlines missed ${infoTip("Formula: overdue issues / total issues × 100")}</th>
+                <th>Escalations ${infoTip("Formula: count of issues escalated past Level 1")}</th>
+                <th>Citizen rejections ${infoTip("Formula: rejected fixes / citizen responses × 100")}</th>
+                <th>Needs review rate ${infoTip("Formula: flagged closures / closed issues × 100")}</th>
+                <th>Status</th>
               </tr>
             </thead>
             <tbody>
               ${rows.length
                 ? rows.map((r) => `
                     <tr>
-                      <td>${colHeader === "Officer ID" ? `<code>${escapeHtml(r.group)}</code>` : escapeHtml(tValue("dept", r.group))}</td>
-                      <td>${r.medianDaysToClose} d</td>
+                      <td><strong>${isOfficer ? escapeHtml(plainOfficerLabel(r.group)) : escapeHtml(tValue("dept", r.group))}</strong></td>
+                      <td>${r.medianDaysToClose} days</td>
                       <td>${r.slaBreachRate}%</td>
                       <td>${r.escalationCount}</td>
                       <td>${r.citizenRejectionRate}%</td>
@@ -1256,48 +1328,66 @@ function initGovernancePage() {
 
     function renderPatterns() {
       const deptRes = computePatterns(liveList, "department");
-      const offRes = computePatterns(liveList, "officer");
+      // Exclude Unassigned (OFF-000) from officer table
+      const offRes = computePatterns(liveList, "officer").rows.filter((r) => r.group !== "OFF-000");
+      const flagged = deptRes.flaggedCases;
+      const visibleFlagged = showAllReviews ? flagged : flagged.slice(0, 5);
 
       el.innerHTML = `
         <div class="gw3-panel" style="margin-top:0;">
-          <div class="gw3-head">
-            <div>
-              <h2 style="margin:0; font-size:1.2rem;">Patterns &amp; Human Review Queue</h2>
-              <p style="font-size:0.84rem; color:#64748b; margin:0.2rem 0 0;">
-                Outliers are flagged <strong>For human review</strong> (never a finding of guilt). Officers appear by pseudonym ID (<code>OFF-xxx</code>).
-              </p>
-            </div>
+          <h2 style="margin:0; font-size:1.2rem; color:var(--navy);">Performance Patterns</h2>
+          <p style="font-size:15px; color:#64748b; margin-top:0.25rem;">Items marked <strong>For human review</strong> are signals to double-check, not proof of wrongdoing.</p>
+
+          ${renderTable("By Department", "Department", deptRes.rows, false)}
+          ${renderTable("By Officer", "Officer", offRes, true)}
+
+          <div style="display:flex; justify-content:space-between; align-items:center; margin:1.5rem 0 0.6rem;">
+            <h3 style="margin:0; font-size:1.05rem;">Items for Human Review</h3>
+            ${flagged.length > 5 ? `<button type="button" id="toggleAllReviewsBtn" class="gw3-btn">${showAllReviews ? "Show top 5" : `Show all (${flagged.length})`}</button>` : ""}
           </div>
 
-          ${renderTable("By Department", "Department", deptRes.rows)}
-          ${renderTable("By Officer (Pseudonym IDs)", "Officer ID", offRes.rows)}
-
-          <h3 style="margin:1.5rem 0 0.5rem; font-size:1rem;">Human Review Queue (Stored in <code>reviews</code>)</h3>
-          ${deptRes.flaggedCases.length === 0
-            ? `<p style="font-size:0.86rem; color:#64748b;">No flagged complaints awaiting human review.</p>`
-            : `<div class="gw3-grid">
-                ${deptRes.flaggedCases.map((f) => {
-                  const decision = reviewDecisions[f.complaintDocId];
-                  return `
-                    <div class="gw3-card">
-                      <div style="display:flex; justify-content:space-between; align-items:center; gap:0.4rem;">
-                        <h4>${escapeHtml(f.complaintId)}</h4>
-                        <span class="gw3-pill ${decision ? (decision.status === "concern_confirmed" ? "gw3-fail" : "gw3-pass") : "gw3-warn"}">
-                          ${decision ? escapeHtml(decision.status === "concern_confirmed" ? "Concern confirmed" : "Cleared") : "For human review"}
-                        </span>
-                      </div>
-                      <p><code>${escapeHtml(f.officerCode)}</code> &bull; ${escapeHtml(tValue("dept", f.department))}</p>
-                      <div style="margin-top:0.35rem;">${f.rulesFired.map((rule) => `<span class="gw3-flag">${escapeHtml(rule)}</span>`).join("")}</div>
-                      <div class="gw3-actions">
-                        <button type="button" class="gw3-btn gw3-btn-danger" data-review-id="${escapeHtml(f.complaintDocId)}" data-ticket="${escapeHtml(f.complaintId)}" data-status="concern_confirmed">Concern confirmed</button>
-                        <button type="button" class="gw3-btn gw3-btn-success" data-review-id="${escapeHtml(f.complaintDocId)}" data-ticket="${escapeHtml(f.complaintId)}" data-status="cleared">Cleared</button>
-                      </div>
-                    </div>
-                  `;
-                }).join("")}
-              </div>`}
+          <div class="table-card" style="overflow-x:auto;">
+            <table class="admin-table" style="font-size:15px;">
+              <thead>
+                <tr>
+                  <th>Officer / Department</th>
+                  <th>Reason</th>
+                  <th style="width:260px;">Review Decision</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${visibleFlagged.length === 0
+                  ? `<tr><td colspan="3">No items currently need human review.</td></tr>`
+                  : visibleFlagged.map((f) => {
+                      const decision = reviewDecisions[f.complaintDocId];
+                      return `
+                        <tr>
+                          <td>
+                            <strong>${escapeHtml(plainOfficerLabel(f.officerCode))}</strong><br>
+                            <small style="color:#64748b;">${escapeHtml(tValue("dept", f.department))} &bull; ${escapeHtml(f.complaintId)}</small>
+                          </td>
+                          <td style="font-size:14px; color:#334155;">${f.rulesFired.map((r) => escapeHtml(r)).join("; ")}</td>
+                          <td>
+                            ${decision
+                              ? `<span class="gw3-pill ${decision.status === "concern_confirmed" ? "gw3-fail" : "gw3-pass"}" style="font-size:13px;">${decision.status === "concern_confirmed" ? "Concern confirmed" : "Cleared"}</span>`
+                              : `<div style="display:flex; gap:0.4rem; flex-wrap:wrap;">
+                                  <button type="button" class="gw3-btn gw3-btn-danger" data-review-id="${escapeHtml(f.complaintDocId)}" data-ticket="${escapeHtml(f.complaintId)}" data-status="concern_confirmed">Concern confirmed</button>
+                                  <button type="button" class="gw3-btn gw3-btn-success" data-review-id="${escapeHtml(f.complaintDocId)}" data-ticket="${escapeHtml(f.complaintId)}" data-status="cleared">Cleared</button>
+                                </div>`}
+                          </td>
+                        </tr>
+                      `;
+                    }).join("")}
+              </tbody>
+            </table>
+          </div>
         </div>
       `;
+
+      document.getElementById("toggleAllReviewsBtn")?.addEventListener("click", () => {
+        showAllReviews = !showAllReviews;
+        renderPatterns();
+      });
 
       el.querySelectorAll("button[data-review-id]").forEach((btn) => {
         btn.addEventListener("click", async () => {
@@ -1328,98 +1418,121 @@ function initGovernancePage() {
     loadPatternsData();
   }
 
+  // ---------- 5. EVALUATION (3 cards + confusion matrix + baseline table + live Run button) ----------
   function initEvaluationTab() {
     const el = document.getElementById("governanceEvaluation");
     if (!el) return;
 
-    const results = runEvaluationSuite(300);
-    const escM = results.escalation;
-    const cw = results.closureDetection.civicWatch;
-    const bAll = results.closureDetection.baselineTrustEveryResolved;
-    const b1d = results.closureDetection.baselineUnderOneDay;
+    function renderEvaluation() {
+      const results = runEvaluationSuite(300);
+      const escM = results.escalation;
+      const cw = results.closureDetection.civicWatch;
+      const bAll = results.closureDetection.baselineTrustEveryResolved;
+      const b1d = results.closureDetection.baselineUnderOneDay;
+      const bestBaselineF1 = Math.max(bAll.f1, b1d.f1);
+      const improvement = Number((cw.f1 - bestBaselineF1).toFixed(1));
 
-    el.innerHTML = `
-      <div class="gw3-panel" style="margin-top:0;">
-        <div class="gw3-head">
-          <div>
-            <h2 style="margin:0; font-size:1.2rem;">Evaluation Suite (300 Seeded Cases)</h2>
-            <p style="font-size:0.84rem; color:#64748b; margin:0.2rem 0 0;">
-              Executed live in-browser against real <code>evaluateSLA()</code>, <code>evaluateThreeLocks()</code>, and <code>evaluateSuspiciousClosure()</code> code (seed <code>${results.seed}</code>).
-            </p>
-          </div>
-          <button type="button" id="gw3DownloadEvalBtn" class="gw3-btn gw3-btn-primary">Download JSON</button>
-        </div>
-
-        <div class="gw3-grid">
-          <div class="gw3-card">
-            <h4>Escalation Accuracy</h4>
-            <p style="font-size:1.5rem; font-weight:800; color:var(--navy);">${escM.accuracy}%</p>
-            <p>Total: ${escM.total} cases</p>
+      el.innerHTML = `
+        <div class="gw3-panel" style="margin-top:0;">
+          <div class="gw3-head">
+            <div>
+              <h2 style="margin:0; font-size:1.2rem; color:var(--navy);">System Evaluation (300 Test Cases)</h2>
+              <p style="font-size:15px; color:#64748b; margin-top:0.2rem;">Calculated live using the real deadline and closure-check rules.</p>
+            </div>
+            <div class="gw3-actions" style="margin-top:0;">
+              <button type="button" id="gw3RunEvalBtn" class="gw3-btn gw3-btn-primary">Run evaluation</button>
+              <button type="button" id="gw3DownloadEvalBtn" class="gw3-btn">Download JSON</button>
+            </div>
           </div>
 
-          <div class="gw3-card">
-            <h4>Confusion Matrix (Escalation)</h4>
-            <table style="width:100%; border-collapse:collapse; font-size:0.82rem; margin-top:0.3rem;">
-              <tr><th></th><th>Pred Escalate</th><th>Pred OK</th></tr>
-              <tr><td><strong>Actual Escalate</strong></td><td style="background:#dcfce7; padding:4px; text-align:center;">TP: ${escM.tp}</td><td style="background:#fee2e2; padding:4px; text-align:center;">FN: ${escM.fn}</td></tr>
-              <tr><td><strong>Actual OK</strong></td><td style="background:#ffedd5; padding:4px; text-align:center;">FP: ${escM.fp}</td><td style="background:#dcfce7; padding:4px; text-align:center;">TN: ${escM.tn}</td></tr>
+          <div class="gov-kpi-grid" style="margin-top:0.5rem;">
+            <div class="gov-kpi-card">
+              <div class="gov-kpi-label">Escalation accuracy</div>
+              <div class="gov-kpi-value">${escM.accuracy}%</div>
+            </div>
+            <div class="gov-kpi-card">
+              <div class="gov-kpi-label">Fake-closure detection F1</div>
+              <div class="gov-kpi-value">${cw.f1}%</div>
+            </div>
+            <div class="gov-kpi-card">
+              <div class="gov-kpi-label">Improvement over baseline</div>
+              <div class="gov-kpi-value" style="color:#166534;">+${improvement} pts</div>
+            </div>
+          </div>
+
+          <div class="gw3-card" style="margin-top:1.25rem; background:var(--white);">
+            <h3 style="margin-bottom:0.6rem; font-size:1.05rem;">Escalation Confusion Matrix</h3>
+            <table style="width:100%; border-collapse:collapse; font-size:15px;">
+              <tr>
+                <th style="padding:8px; text-align:left;"></th>
+                <th style="padding:8px; text-align:center;">Predicted overdue</th>
+                <th style="padding:8px; text-align:center;">Predicted on time</th>
+              </tr>
+              <tr>
+                <td style="padding:8px;"><strong>Actually overdue</strong></td>
+                <td style="padding:10px; text-align:center; background:#dcfce7; font-weight:700;">Caught: ${escM.tp}</td>
+                <td style="padding:10px; text-align:center; background:#fee2e2; font-weight:700;">Missed: ${escM.fn}</td>
+              </tr>
+              <tr>
+                <td style="padding:8px;"><strong>Actually on time</strong></td>
+                <td style="padding:10px; text-align:center; background:#ffedd5; font-weight:700;">False alarm: ${escM.fp}</td>
+                <td style="padding:10px; text-align:center; background:#dcfce7; font-weight:700;">Correct: ${escM.tn}</td>
+              </tr>
             </table>
           </div>
-        </div>
 
-        <h3 style="margin:1.25rem 0 0.5rem; font-size:1rem;">Closure-Evidence Detection vs Baselines</h3>
-        <div class="table-card" style="overflow-x:auto;">
-          <table class="admin-table">
-            <thead>
-              <tr>
-                <th>Method</th>
-                <th>Precision</th>
-                <th>Recall</th>
-                <th>F1 Score</th>
-                <th>TP / FP / FN / TN</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td><strong>CivicWatch (3-Lock + Rules)</strong></td>
-                <td>${cw.precision}%</td>
-                <td>${cw.recall}%</td>
-                <td><strong>${cw.f1}%</strong></td>
-                <td>${cw.tp} / ${cw.fp} / ${cw.fn} / ${cw.tn}</td>
-              </tr>
-              <tr>
-                <td>Baseline (a): Trust every Resolved</td>
-                <td>${bAll.precision}%</td>
-                <td>${bAll.recall}%</td>
-                <td>${bAll.f1}%</td>
-                <td>${bAll.tp} / ${bAll.fp} / ${bAll.fn} / ${bAll.tn}</td>
-              </tr>
-              <tr>
-                <td>Baseline (b): Flag only closures &lt;1 day</td>
-                <td>${b1d.precision}%</td>
-                <td>${b1d.recall}%</td>
-                <td>${b1d.f1}%</td>
-                <td>${b1d.tp} / ${b1d.fp} / ${b1d.fn} / ${b1d.tn}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+          <h3 style="margin:1.25rem 0 0.6rem; font-size:1.05rem;">Comparison with Baselines</h3>
+          <div class="table-card" style="overflow-x:auto;">
+            <table class="admin-table" style="font-size:15px;">
+              <thead>
+                <tr>
+                  <th>Method</th>
+                  <th>Precision</th>
+                  <th>Recall</th>
+                  <th>F1 Score</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>CivicWatch (3-lock + review rules)</strong></td>
+                  <td>${cw.precision}%</td>
+                  <td>${cw.recall}%</td>
+                  <td><strong>${cw.f1}%</strong></td>
+                </tr>
+                <tr>
+                  <td>Trust every closed complaint</td>
+                  <td>${bAll.precision}%</td>
+                  <td>${bAll.recall}%</td>
+                  <td>${bAll.f1}%</td>
+                </tr>
+                <tr>
+                  <td>Flag only fixes under 1 day</td>
+                  <td>${b1d.precision}%</td>
+                  <td>${b1d.recall}%</td>
+                  <td>${b1d.f1}%</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
 
-        <div class="gw3-card" style="margin-top:1rem;">
-          <h4>Limitations</h4>
-          <p>${results.limitations.map((line) => escapeHtml(line)).join(" ")}</p>
+          <p style="margin-top:1rem; font-size:14px; color:#64748b;">
+            <strong>Note:</strong> Results are measured on 300 generated test cases with fixed deadline rules; real-world performance should be checked against audited field cases.
+          </p>
         </div>
-      </div>
-    `;
+      `;
 
-    document.getElementById("gw3DownloadEvalBtn")?.addEventListener("click", () => {
-      downloadRTIDraft("civicwatch_evaluation_300.json", JSON.stringify(results, null, 2));
-    });
+      document.getElementById("gw3RunEvalBtn")?.addEventListener("click", renderEvaluation);
+      document.getElementById("gw3DownloadEvalBtn")?.addEventListener("click", () => {
+        downloadRTIDraft("civicwatch_evaluation_300.json", JSON.stringify(results, null, 2));
+      });
+    }
+
+    renderEvaluation();
   }
 
   window.addEventListener("languagechange", renderGovernance);
   window.addEventListener("democlockchange", renderGovernance);
-  loadSyntheticCasesFromFirestore();
+  loadComplaintsFromFirestore();
   initNoticesTab();
   initPatternsTab();
   initEvaluationTab();

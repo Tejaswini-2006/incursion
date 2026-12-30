@@ -164,10 +164,17 @@ const dictionaries = {
     "status.Resolution Submitted": "Resolution Submitted",
     "status.Reopened": "Reopened",
     "status.Resolved": "Resolved",
+    "status.VERIFIED_CLOSED": "Verified Closed",
+    "status.REOPENED_WARRANTY": "Reopened (Warranty)",
+    "status.SLA_BREACHED_L1": "SLA Breached (L1)",
+    "status.SLA_BREACHED_L2": "SLA Breached (L2)",
+    "status.SLA_BREACHED_L3": "SLA Breached (L3)",
 
     "ward.Ward A": "Ward A",
     "ward.Ward B": "Ward B",
     "ward.Ward C": "Ward C",
+    "ward.Ward D": "Ward D",
+    "ward.Ward E": "Ward E",
 
     "dept.Roads & Infrastructure": "Roads & Infrastructure",
     "dept.Sanitation": "Sanitation",
@@ -472,10 +479,17 @@ const dictionaries = {
     "status.Resolution Submitted": "काम पूर्ण नोंदवले",
     "status.Reopened": "पुन्हा उघडले",
     "status.Resolved": "सोडवले",
+    "status.VERIFIED_CLOSED": "प्रमाणित बंद",
+    "status.REOPENED_WARRANTY": "हमी अंतर्गत पुन्हा उघडले",
+    "status.SLA_BREACHED_L1": "SLA उल्लंघन (L1)",
+    "status.SLA_BREACHED_L2": "SLA उल्लंघन (L2)",
+    "status.SLA_BREACHED_L3": "SLA उल्लंघन (L3)",
 
     "ward.Ward A": "प्रभाग अ",
     "ward.Ward B": "प्रभाग ब",
     "ward.Ward C": "प्रभाग क",
+    "ward.Ward D": "प्रभाग ड",
+    "ward.Ward E": "प्रभाग इ",
 
     "dept.Roads & Infrastructure": "रस्ते आणि बांधकाम",
     "dept.Sanitation": "स्वच्छता विभाग",
@@ -780,10 +794,17 @@ const dictionaries = {
     "status.Resolution Submitted": "समाधान प्रस्तुत किया गया",
     "status.Reopened": "दोबारा खोला गया",
     "status.Resolved": "हल हो गया",
+    "status.VERIFIED_CLOSED": "सत्यापित बंद",
+    "status.REOPENED_WARRANTY": "वारंटी में दोबारा खोला गया",
+    "status.SLA_BREACHED_L1": "SLA उल्लंघन (L1)",
+    "status.SLA_BREACHED_L2": "SLA उल्लंघन (L2)",
+    "status.SLA_BREACHED_L3": "SLA उल्लंघन (L3)",
 
     "ward.Ward A": "वार्ड A",
     "ward.Ward B": "वार्ड B",
     "ward.Ward C": "वार्ड C",
+    "ward.Ward D": "वार्ड D",
+    "ward.Ward E": "वार्ड E",
 
     "dept.Roads & Infrastructure": "सड़क और बुनियादी ढांचा",
     "dept.Sanitation": "स्वच्छता विभाग",
@@ -944,15 +965,19 @@ function getLocale() {
   return "en-IN";
 }
 
-function t(key, params) {
+const missingKeys = new Set();
+
+function t(key, params, fallback = "") {
   const lang = getLang();
   const dict = dictionaries[lang] || dictionaries.en;
   let text = dict[key];
   if (text === undefined) {
+    if (lang !== "en") missingKeys.add(`${lang}:${key}`);
     text = dictionaries.en[key];
   }
   if (text === undefined) {
-    text = key;
+    missingKeys.add(key);
+    return fallback !== undefined && fallback !== null ? String(fallback) : "";
   }
   if (params && typeof text === "string") {
     return text.replace(/\{(\w+)\}/g, (_, name) =>
@@ -989,21 +1014,38 @@ function applyTranslations(root = document) {
 
   root.querySelectorAll("[data-i18n]").forEach((el) => {
     const key = el.getAttribute("data-i18n");
-    if (key) {
-      el.textContent = t(key);
+    if (!key) return;
+    if (el.dataset.i18nFallback === undefined) {
+      el.dataset.i18nFallback = el.textContent;
     }
+    el.textContent = t(key, undefined, el.dataset.i18nFallback);
   });
 
   root.querySelectorAll("[data-i18n-placeholder]").forEach((el) => {
     const key = el.getAttribute("data-i18n-placeholder");
-    if (key) {
-      el.placeholder = t(key);
+    if (!key) return;
+    if (el.dataset.i18nPlaceholderFallback === undefined) {
+      el.dataset.i18nPlaceholderFallback = el.placeholder || "";
     }
+    el.placeholder = t(key, undefined, el.dataset.i18nPlaceholderFallback);
   });
 
   document.querySelectorAll(".lang-switcher [data-lang]").forEach((btn) => {
     btn.classList.toggle("active", btn.getAttribute("data-lang") === lang);
   });
+}
+
+function warnMissingKeys() {
+  const enKeys = Object.keys(dictionaries.en);
+  for (const lang of ["mr", "hi"]) {
+    const d = dictionaries[lang] || {};
+    for (const k of enKeys) {
+      if (d[k] === undefined) missingKeys.add(`${lang}:${k}`);
+    }
+  }
+  if (missingKeys.size > 0) {
+    console.warn("[i18n] Missing translation keys:", [...missingKeys]);
+  }
 }
 
 function setLang(lang) {
@@ -1029,6 +1071,7 @@ function initLanguageSwitcher() {
 
 initLanguageSwitcher();
 applyTranslations();
+warnMissingKeys();
 
 export {
   dictionaries,

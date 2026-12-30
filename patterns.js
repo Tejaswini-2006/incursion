@@ -15,6 +15,10 @@ const GENERIC_REMARKS = new Set([
   "resolved",
   "completed",
   "closed",
+  "matter closed",
+  "matter closed.",
+  "forwarded to concerned desk",
+  "forwarded to concerned desk.",
   "issue resolved",
   "work done",
   "completed work",
@@ -22,9 +26,13 @@ const GENERIC_REMARKS = new Set([
 ]);
 
 export function toOfficerPseudonym(rawIdentity) {
-  const input = String(rawIdentity || "unassigned").trim().toLowerCase();
-  if (!input || input === "unassigned") return "OFF-000";
+  const raw = String(rawIdentity || "").trim();
+  const upper = raw.toUpperCase();
+  if (!raw || raw.toLowerCase() === "unassigned") return "Unassigned";
+  // Preserve already-assigned pseudonym IDs (e.g. OFF-101..OFF-202)
+  if (/^OFF-(?!000$)\d{3}$/.test(upper)) return upper;
   let hash = 2166136261;
+  const input = raw.toLowerCase();
   for (let i = 0; i < input.length; i++) {
     hash ^= input.charCodeAt(i);
     hash = Math.imul(hash, 16777619);
@@ -75,12 +83,12 @@ export function evaluateSuspiciousClosure(complaint, remarkCounts = {}, nowMs = 
 
   // Rule 1: Generic or too short closure remark
   const rawRemark = normalizeRemark(complaint.closureRemark);
-  const hasAttemptedClosure =
-    Boolean(complaint.closureRemark !== undefined) ||
+  // Only check closure remark on genuinely closed complaints (never open ones)
+  const hasClosedStatus =
     complaint.status === "Resolved" ||
     complaint.status === "VERIFIED_CLOSED";
 
-  if (hasAttemptedClosure && (rawRemark.length < 15 || GENERIC_REMARKS.has(rawRemark))) {
+  if (hasClosedStatus && (rawRemark.length < 15 || GENERIC_REMARKS.has(rawRemark))) {
     rulesFired.push("Generic or too-short remark (<15 chars)");
   }
 
@@ -154,10 +162,14 @@ export function computePatterns(complaints = [], groupBy = "department", nowMs =
   const flaggedCases = [];
 
   for (const c of complaints) {
+    const rawOfficer = c.closedBy || c.ownerUid || c.ownerName || "Unassigned";
     const key =
       groupBy === "officer"
-        ? toOfficerPseudonym(c.closedBy || c.ownerUid || c.ownerName || "unassigned")
+        ? toOfficerPseudonym(rawOfficer)
         : inferDepartment(c);
+
+    // Skip Unassigned completely from officer pattern table
+    if (groupBy === "officer" && key === "Unassigned") continue;
 
     if (!buckets[key]) buckets[key] = [];
     buckets[key].push(c);
@@ -169,7 +181,7 @@ export function computePatterns(complaints = [], groupBy = "department", nowMs =
           complaintDocId: c.id || c.complaintId,
           complaintId: c.complaintId || c.id,
           department: inferDepartment(c),
-          officerCode: toOfficerPseudonym(c.closedBy || c.ownerUid || c.ownerName || "unassigned"),
+          officerCode: toOfficerPseudonym(rawOfficer),
           ward: c.ward || "-",
           rulesFired: check.rulesFired
         });

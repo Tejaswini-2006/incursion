@@ -395,87 +395,357 @@ async function loadIssues(existingSnap) {
   });
 }
 
-/* ---------- ADMIN PANEL ---------- */
+/* ---------- ADMIN PANEL: PLAIN WORDS, SEARCH, CHIPS, PAGINATION & DRAWER ---------- */
 const adminComplaintCache = new Map();
+const ADMIN_PAGE_SIZE = 10;
+let adminSearchQuery = "";
+let adminActiveFilter = "all";
+let adminCurrentPage = 1;
+let adminLastSnap = null;
+let openDrawerDocId = null;
+
+const PLAIN_STATUS_LABELS = {
+  "Reported": "Reported",
+  "Acknowledged": "Acknowledged",
+  "In Progress": "In progress",
+  "Resolution Submitted": "Fix submitted",
+  "Reopened": "Reopened",
+  "Resolved": "Closed",
+  "VERIFIED_CLOSED": "Verified & closed",
+  "REOPENED_WARRANTY": "Reopened (within 30-day warranty)",
+  "REOPENED_CITIZEN_REJECTED": "Reopened by citizen",
+  "EVIDENCE_REJECTED": "Photo proof rejected",
+  "AWAITING_COMMUNITY_FALLBACK": "Waiting for community check",
+  "RESOLUTION_PENDING_LOCKS": "Waiting for verification",
+  "SLA_BREACHED_L1": "Deadline missed - Level 1",
+  "SLA_BREACHED_L2": "Deadline missed - Level 2",
+  "SLA_BREACHED_L3": "Deadline missed - Level 3",
+  "ADMIN_OVERRIDE": "Closed by admin override",
+  "CITIZEN_CONFIRMED_FIXED": "Citizen confirmed fixed",
+  "OPEN": "Open"
+};
+
+function plainStatusLabel(code) {
+  const raw = String(code || "");
+  return PLAIN_STATUS_LABELS[raw] || tValue("status", raw);
+}
+
+function isComplaintClosed(c) {
+  return c.status === "Resolved" || c.status === "VERIFIED_CLOSED";
+}
+
+function isComplaintEscalated(c) {
+  return (Number(c.escalationLevel) || 0) > 0 || String(c.slaStatus || "").startsWith("SLA_BREACHED");
+}
+
+function isComplaintAwaitingCitizen(c) {
+  return c.status === "Resolution Submitted" && !isComplaintClosed(c);
+}
+
+function isComplaintNeedsAction(c) {
+  return !isComplaintClosed(c) && !isComplaintAwaitingCitizen(c);
+}
+
+function getStatusBadgeClass(c) {
+  if (isComplaintEscalated(c) && !isComplaintClosed(c)) return "status-reported";
+  return `status-${escapeHtml(String(c.status ?? "").toLowerCase().replace(/\s+/g, ""))}`;
+}
+
+const PHOTO_ICON_SVG = `<span class="admin-thumb-placeholder" aria-label="No photo"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg></span>`;
+
+function matchesAdminFilter(c) {
+  if (adminActiveFilter === "needs_action") return isComplaintNeedsAction(c);
+  if (adminActiveFilter === "escalated") return isComplaintEscalated(c) && !isComplaintClosed(c);
+  if (adminActiveFilter === "awaiting_citizen") return isComplaintAwaitingCitizen(c);
+  if (adminActiveFilter === "closed") return isComplaintClosed(c);
+  return true;
+}
+
+function matchesAdminSearch(c) {
+  if (!adminSearchQuery) return true;
+  const q = adminSearchQuery.toLowerCase();
+  const idStr = String(c.complaintId || c.id || "").toLowerCase();
+  const issueStr = String(c.issueType || "").toLowerCase();
+  const issueLocal = String(tValue("issue", c.issueType) || "").toLowerCase();
+  const wardStr = String(c.ward || "").toLowerCase();
+  return idStr.includes(q) || issueStr.includes(q) || issueLocal.includes(q) || wardStr.includes(q);
+}
+
+function sortAdminComplaints(items) {
+  return items.sort((a, b) => {
+    const aClosed = isComplaintClosed(a.data);
+    const bClosed = isComplaintClosed(b.data);
+    if (aClosed !== bClosed) return aClosed ? 1 : -1;
+
+    const aNeeds = isComplaintNeedsAction(a.data);
+    const bNeeds = isComplaintNeedsAction(b.data);
+    if (aNeeds !== bNeeds) return aNeeds ? -1 : 1;
+
+    return b.priority.score - a.priority.score;
+  });
+}
+
+function renderAdminPagination(totalItems, totalPages) {
+  const el = document.getElementById("adminPagination");
+  if (!el) return;
+  if (totalItems === 0) {
+    el.innerHTML = `<span>No matching complaints</span>`;
+    return;
+  }
+  const start = (adminCurrentPage - 1) * ADMIN_PAGE_SIZE + 1;
+  const end = Math.min(totalItems, adminCurrentPage * ADMIN_PAGE_SIZE);
+  el.innerHTML = `
+    <span>Showing ${start}–${end} of ${totalItems} complaints</span>
+    <div style="display:flex; align-items:center; gap:0.5rem;">
+      <button type="button" class="btn btn-secondary" id="adminPrevPage" style="color:var(--navy); border:1px solid #cbd5e1; padding:5px 12px; font-size:14px;" ${adminCurrentPage <= 1 ? "disabled" : ""}>Previous</button>
+      <span style="font-weight:600;">Page ${adminCurrentPage} of ${totalPages}</span>
+      <button type="button" class="btn btn-secondary" id="adminNextPage" style="color:var(--navy); border:1px solid #cbd5e1; padding:5px 12px; font-size:14px;" ${adminCurrentPage >= totalPages ? "disabled" : ""}>Next</button>
+    </div>
+  `;
+  document.getElementById("adminPrevPage")?.addEventListener("click", () => {
+    if (adminCurrentPage > 1) {
+      adminCurrentPage--;
+      renderAdminTableFromCache();
+    }
+  });
+  document.getElementById("adminNextPage")?.addEventListener("click", () => {
+    if (adminCurrentPage < totalPages) {
+      adminCurrentPage++;
+      renderAdminTableFromCache();
+    }
+  });
+}
+
+function renderAdminTableFromCache() {
+  const body = document.getElementById("adminTableBody");
+  if (!body) return;
+
+  const filtered = [];
+  for (const [id, data] of adminComplaintCache.entries()) {
+    if (matchesAdminFilter(data) && matchesAdminSearch(data)) {
+      filtered.push({ id, data, priority: getPriority(data) });
+    }
+  }
+  sortAdminComplaints(filtered);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / ADMIN_PAGE_SIZE));
+  if (adminCurrentPage > totalPages) adminCurrentPage = totalPages;
+  const pageItems = filtered.slice((adminCurrentPage - 1) * ADMIN_PAGE_SIZE, adminCurrentPage * ADMIN_PAGE_SIZE);
+
+  body.innerHTML = pageItems.map(({ id, data: i, priority }) => {
+    const safeId = escapeHtml(id);
+    const closed = isComplaintClosed(i);
+    const ownerDept = i.department || inferDepartment(i);
+    const ownerName = i.ownerName || t("own.unassigned");
+    const displayCode = (isComplaintEscalated(i) && !closed && i.slaStatus)
+      ? i.slaStatus
+      : (i.closure && i.closure.derivedStatus && i.closure.derivedStatus !== "OPEN" && i.status === "Resolution Submitted"
+          ? i.closure.derivedStatus
+          : i.status);
+    const plainStatus = plainStatusLabel(displayCode);
+    const btnLabel = closed ? "View details" : "Manage";
+    const btnClass = closed ? "btn btn-secondary" : "btn btn-primary";
+    const btnStyle = closed
+      ? "color:var(--navy); border:1px solid #cbd5e1; padding:8px 14px; font-size:14px;"
+      : "padding:8px 16px; font-size:14px;";
+
+    return `
+      <tr>
+        <td>
+          ${i.imageUrl
+            ? `<img src="${escapeHtml(i.imageUrl)}" class="admin-thumb" alt="" onerror="this.outerHTML='${PHOTO_ICON_SVG.replace(/"/g, "&quot;")}'">`
+            : PHOTO_ICON_SVG}
+        </td>
+        <td>
+          <div class="admin-complaint-title">${escapeHtml(tValue("issue", i.issueType))}</div>
+          <div class="admin-complaint-id">${escapeHtml(i.complaintId || "-")}</div>
+          <div class="admin-complaint-meta">
+            <span class="admin-ward-nowrap">${escapeHtml(tValue("ward", i.ward))}</span> &bull; ${escapeHtml(tValue("dept", ownerDept))}
+          </div>
+        </td>
+        <td>${!closed ? renderPriority(priority, false) : `<span style="color:#94a3b8;">-</span>`}</td>
+        <td>
+          <span class="badge ${getStatusBadgeClass(i)}" title="${escapeHtml(displayCode)}">${escapeHtml(plainStatus)}</span>
+        </td>
+        <td style="font-size:14px; color:#334155;">${escapeHtml(ownerName)}</td>
+        <td style="text-align:right;">
+          <button type="button" class="${btnClass}" style="${btnStyle}" onclick="openManageDrawer('${safeId}')">${btnLabel}</button>
+        </td>
+      </tr>
+    `;
+  }).join("");
+
+  renderAdminPagination(filtered.length, totalPages);
+
+  if (openDrawerDocId && adminComplaintCache.has(openDrawerDocId)) {
+    renderManageDrawer(openDrawerDocId);
+  }
+}
 
 async function loadAdmin(existingSnap) {
   const body = document.getElementById("adminTableBody");
   if (!body) return;
 
   const snap = existingSnap || await getDocs(collection(db, "Complaints"));
-  body.innerHTML = "";
+  adminLastSnap = snap;
   adminComplaintCache.clear();
-  const isAdminUser = Boolean(window.currentStaff && window.currentStaff.role === "admin");
+  snap.forEach((d) => {
+    adminComplaintCache.set(d.id, { id: d.id, ...d.data() });
+  });
+  renderAdminTableFromCache();
+}
 
-  snap.forEach(d => {
-    const i = d.data();
-    adminComplaintCache.set(d.id, { id: d.id, ...i });
-    const dateText = formatDate(i.createdAt);
-    const statusClass = escapeHtml(String(i.status ?? "").toLowerCase().replace(/\s+/g, ""));
-    const priority = getPriority(i);
-    const safeId = escapeHtml(d.id);
-    const isResolved = i.status === "Resolved" || i.status === "VERIFIED_CLOSED";
-
-    const ownerDept = i.department || inferDepartment(i);
-    const ownerLevel = i.ownerLevel || "L1";
-    const ownerName = i.ownerName || t("own.unassigned");
-    const departments = [
-      "Roads & Infrastructure",
-      "Sanitation",
-      "Electrical / Streetlights",
-      "Water Supply",
-      "Drainage & Sewerage",
-      "General"
-    ];
-
-    body.innerHTML += `
-      <tr>
-        <td>
-          ${i.imageUrl 
-            ? `<img src="${escapeHtml(i.imageUrl)}" class="thumb-img">` 
-            : `<span>${escapeHtml(t("issues.noImage"))}</span>`}
-        </td>
-        <td>${escapeHtml(i.complaintId || "-")}</td>
-        <td>
-          <div>${escapeHtml(tValue("issue", i.issueType))}</div>
-          <div style="font-size:0.74rem; color:#64748b; margin-top:2px;">
-            ${escapeHtml(tValue("dept", ownerDept))} &bull; <strong>${escapeHtml(ownerLevel)}</strong> (${escapeHtml(ownerName)})
-          </div>
-        </td>
-        <td>${escapeHtml(tValue("ward", i.ward))}</td>
-        <td>${escapeHtml(dateText)}</td>
-        <td>${!isResolved ? renderPriority(priority, false) : "-"}</td>
-        <td>
-          <span class="badge status-${statusClass}">
-            ${escapeHtml(tValue("status", i.status))}
-          </span>
-        </td>
-        <td>
-          <div style="display:flex; flex-direction:column; gap:0.35rem; min-width:165px;">
-            <select onchange="updateStatus('${safeId}', this.value)" ${isResolved ? "disabled" : ""}>
-              <option value="Reported" ${i.status==="Reported"?"selected":""}>${escapeHtml(tValue("status", "Reported"))}</option>
-              <option value="Acknowledged" ${i.status==="Acknowledged"?"selected":""}>${escapeHtml(tValue("status", "Acknowledged"))}</option>
-              <option value="In Progress" ${i.status==="In Progress"?"selected":""}>${escapeHtml(tValue("status", "In Progress"))}</option>
-              <option value="Resolution Submitted" ${i.status==="Resolution Submitted"?"selected":""}>${escapeHtml(tValue("status", "Resolution Submitted"))}</option>
-              <option value="Reopened" ${i.status==="Reopened"?"selected":""}>${escapeHtml(tValue("status", "Reopened"))}</option>
-            </select>
-            ${!isResolved ? `<button type="button" class="btn btn-secondary" style="color:var(--navy); border:1px solid #cbd5e1; padding:4px 8px; font-size:0.74rem;" onclick="assignToMe('${safeId}')">${escapeHtml(t("own.assignToMe"))}</button>` : ""}
-            ${!isResolved ? `
-              <div style="display:flex; gap:4px;">
-                <select id="transferDept_${safeId}" style="font-size:0.72rem; padding:3px; flex:1;">
-                  ${departments.map((dept) => `<option value="${escapeHtml(dept)}" ${dept===ownerDept?"selected":""}>${escapeHtml(tValue("dept", dept))}</option>`).join("")}
-                </select>
-                <button type="button" class="btn btn-secondary" style="color:var(--navy); border:1px solid #cbd5e1; padding:3px 6px; font-size:0.72rem;" onclick="transferComplaint('${safeId}')">${escapeHtml(t("own.transferBtn"))}</button>
-              </div>
-            ` : ""}
-            ${!isResolved ? `<button type="button" class="btn btn-primary" style="padding:4px 8px; font-size:0.75rem;" onclick="openMarkFixedModal('${safeId}')">${escapeHtml(t("lock.markFixedBtn"))}</button>` : ""}
-            ${!isResolved && isAdminUser ? `<button type="button" class="btn" style="padding:4px 8px; font-size:0.75rem; background:#7f1d1d; color:#fff;" onclick="forceCloseComplaint('${safeId}')">${escapeHtml(t("lock.forceCloseBtn"))}</button>` : ""}
-          </div>
-        </td>
-      </tr>
-    `;
+// Toolbar wiring (search + filter chips)
+const adminSearchInput = document.getElementById("adminSearchInput");
+if (adminSearchInput) {
+  adminSearchInput.addEventListener("input", () => {
+    adminSearchQuery = adminSearchInput.value.trim();
+    adminCurrentPage = 1;
+    renderAdminTableFromCache();
   });
 }
+
+const adminFilterChips = document.getElementById("adminFilterChips");
+if (adminFilterChips) {
+  adminFilterChips.addEventListener("click", (e) => {
+    const chip = e.target.closest("button[data-filter]");
+    if (!chip) return;
+    adminActiveFilter = chip.dataset.filter;
+    adminCurrentPage = 1;
+    adminFilterChips.querySelectorAll(".admin-chip").forEach((c) => c.classList.toggle("active", c === chip));
+    renderAdminTableFromCache();
+  });
+}
+
+// Right-side Manage Drawer
+function closeManageDrawer() {
+  const drawer = document.getElementById("manageDrawer");
+  if (!drawer) return;
+  drawer.classList.remove("open");
+  drawer.hidden = true;
+  openDrawerDocId = null;
+}
+
+document.getElementById("closeManageDrawerBtn")?.addEventListener("click", closeManageDrawer);
+document.getElementById("manageDrawer")?.addEventListener("click", (e) => {
+  if (e.target.id === "manageDrawer") closeManageDrawer();
+});
+
+function renderManageDrawer(id) {
+  const drawer = document.getElementById("manageDrawer");
+  const titleEl = document.getElementById("manageDrawerTitle");
+  const subEl = document.getElementById("manageDrawerSubtitle");
+  const bodyEl = document.getElementById("manageDrawerBody");
+  if (!drawer || !bodyEl) return;
+
+  const i = adminComplaintCache.get(id);
+  if (!i) return;
+
+  const safeId = escapeHtml(id);
+  const closed = isComplaintClosed(i);
+  const isAdminUser = Boolean(window.currentStaff && window.currentStaff.role === "admin");
+  const ownerDept = i.department || inferDepartment(i);
+  const ownerName = i.ownerName || t("own.unassigned");
+  const priority = getPriority(i);
+  const displayCode = (isComplaintEscalated(i) && !closed && i.slaStatus)
+    ? i.slaStatus
+    : (i.closure && i.closure.derivedStatus && i.closure.derivedStatus !== "OPEN" && i.status === "Resolution Submitted"
+        ? i.closure.derivedStatus
+        : i.status);
+  const departments = [
+    "Roads & Infrastructure",
+    "Sanitation",
+    "Electrical / Streetlights",
+    "Water Supply",
+    "Drainage & Sewerage",
+    "General"
+  ];
+  const history = Array.isArray(i.history) ? i.history : [];
+
+  titleEl.textContent = `${tValue("issue", i.issueType)}`;
+  subEl.textContent = `${i.complaintId || id} • ${tValue("ward", i.ward)} • ${tValue("dept", ownerDept)}`;
+
+  bodyEl.innerHTML = `
+    <div class="drawer-section">
+      <h3>Details</h3>
+      <p style="font-size:14px; margin:4px 0;"><strong>Status:</strong> <span class="badge ${getStatusBadgeClass(i)}" title="${escapeHtml(displayCode)}">${escapeHtml(plainStatusLabel(displayCode))}</span></p>
+      ${!closed ? `<p style="font-size:14px; margin:4px 0;">${renderPriority(priority)}</p>` : ""}
+      <p style="font-size:14px; margin:4px 0;"><strong>Owner:</strong> ${escapeHtml(ownerName)} (${escapeHtml(i.ownerLevel || "L1")})</p>
+      <p style="font-size:14px; margin:4px 0;"><strong>Reported on:</strong> ${escapeHtml(formatDate(i.createdAt))}</p>
+      ${i.description ? `<p style="font-size:14px; color:#334155; margin-top:8px;">${escapeHtml(maskSensitiveInfo(i.description))}</p>` : ""}
+      ${i.closureRemark ? `<p style="font-size:14px; color:#334155; margin-top:8px;"><strong>Closure remark:</strong> ${escapeHtml(maskSensitiveInfo(i.closureRemark))}</p>` : ""}
+    </div>
+
+    ${i.imageUrl || i.afterImage ? `
+      <div class="drawer-section">
+        <h3>Photos</h3>
+        <div class="drawer-photo-grid">
+          ${i.imageUrl ? `<div><small style="color:#64748b;">Before</small><img src="${escapeHtml(i.imageUrl)}" alt="Before"></div>` : ""}
+          ${i.afterImage ? `<div><small style="color:#64748b;">After</small><img src="${escapeHtml(i.afterImage)}" alt="After"></div>` : ""}
+        </div>
+      </div>
+    ` : ""}
+
+    ${!closed ? `
+      <div class="drawer-section">
+        <h3>Assign to me</h3>
+        <button type="button" class="btn btn-primary btn-full" onclick="assignToMe('${safeId}')">${escapeHtml(t("own.assignToMe"))}</button>
+      </div>
+
+      <div class="drawer-section">
+        <h3>Transfer to department</h3>
+        <select id="transferDept_${safeId}" style="width:100%; padding:0.55rem; border:1px solid #cbd5e1; border-radius:8px; font-size:14px; margin-bottom:0.5rem;">
+          ${departments.map((dept) => `<option value="${escapeHtml(dept)}" ${dept===ownerDept?"selected":""}>${escapeHtml(tValue("dept", dept))}</option>`).join("")}
+        </select>
+        <input type="text" id="transferReason_${safeId}" placeholder="Reason required for transfer" style="width:100%; padding:0.55rem; border:1px solid #cbd5e1; border-radius:8px; font-size:14px; margin-bottom:0.5rem;">
+        <button type="button" class="btn btn-secondary btn-full" style="color:var(--navy); border:1px solid #cbd5e1;" onclick="transferComplaint('${safeId}')">Transfer department</button>
+      </div>
+
+      <div class="drawer-section">
+        <h3>Change status</h3>
+        <div style="display:flex; gap:0.5rem;">
+          <button type="button" class="btn btn-secondary" style="flex:1; color:var(--navy); border:1px solid #cbd5e1;" onclick="updateStatus('${safeId}', 'Acknowledged')">Acknowledged</button>
+          <button type="button" class="btn btn-secondary" style="flex:1; color:var(--navy); border:1px solid #cbd5e1;" onclick="updateStatus('${safeId}', 'In Progress')">In progress</button>
+        </div>
+      </div>
+
+      <div class="drawer-section">
+        <h3>Mark as fixed</h3>
+        <button type="button" class="btn btn-primary btn-full" onclick="openMarkFixedModal('${safeId}')">${escapeHtml(t("lock.markFixedBtn"))}</button>
+        ${isAdminUser ? `<button type="button" class="btn btn-full" style="margin-top:0.5rem; background:#7f1d1d; color:#fff;" onclick="forceCloseComplaint('${safeId}')">${escapeHtml(t("lock.forceCloseBtn"))}</button>` : ""}
+      </div>
+    ` : ""}
+
+    <div class="drawer-section">
+      <h3>History timeline</h3>
+      ${history.length === 0
+        ? `<p style="font-size:14px; color:#64748b;">No updates yet.</p>`
+        : history.map((h) => {
+            const rawCode = h.status || h.action || "";
+            const label = h.action === "TRANSFER"
+              ? `Transferred: ${tValue("dept", h.from || "-")} → ${tValue("dept", h.to || "-")}`
+              : h.action === "ASSIGNED"
+              ? `Assigned to ${h.to || h.by || "-"}`
+              : plainStatusLabel(rawCode);
+            return `
+              <div class="drawer-timeline-item">
+                <div><strong title="${escapeHtml(rawCode)}">${escapeHtml(label)}</strong></div>
+                <div style="font-size:12.5px; color:#64748b;">${escapeHtml(h.by || "System")} &bull; ${escapeHtml(formatDate(h.at))}</div>
+                ${h.reason ? `<div style="font-size:13px; color:#334155;">${escapeHtml(h.reason)}</div>` : ""}
+              </div>
+            `;
+          }).join("")}
+    </div>
+  `;
+
+  drawer.hidden = false;
+  drawer.classList.add("open");
+}
+
+window.openManageDrawer = (id) => {
+  openDrawerDocId = id;
+  renderManageDrawer(id);
+};
 
 /* ---------- WARD PERFORMANCE ---------- */
 async function wardDashboard(existingSnap) {
@@ -595,13 +865,13 @@ window.transferComplaint = async (id) => {
   const cached = adminComplaintCache.get(id) || {};
   const prevDept = cached.department || inferDepartment(cached);
 
-  const reason = prompt(t("own.transferPrompt", { dept: tValue("dept", nextDept) }));
-  if (reason === null) return;
-  const trimmed = reason.trim();
-  if (!trimmed) {
+  const reasonInput = document.getElementById(`transferReason_${id}`);
+  const reason = reasonInput ? reasonInput.value.trim() : (prompt(t("own.transferPrompt", { dept: tValue("dept", nextDept) })) || "").trim();
+  if (!reason) {
     alert(t("own.transferRequired"));
     return;
   }
+  const trimmed = reason;
 
   try {
     const staff = await getCurrentStaffInfo();

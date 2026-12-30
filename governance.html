@@ -6,25 +6,28 @@
     <title data-i18n="gov.title">Governance | CivicWatch</title>
     <link rel="stylesheet" href="style.css">
     <style>
+        .gov-shell {
+            font-size: 15px;
+        }
         .gov-tabs {
             display: flex;
             flex-wrap: wrap;
             gap: 0.45rem;
             margin: 1.25rem 0 1.5rem;
-            padding: 0.4rem;
+            padding: 0.45rem;
             background: var(--white);
             border: 1px solid #e2e8f0;
             border-radius: 12px;
             box-shadow: var(--shadow);
         }
         .gov-tab {
-            padding: 0.6rem 1rem;
+            padding: 0.65rem 1.1rem;
             border: none;
             border-radius: 8px;
             background: transparent;
             color: #475569;
             font-family: inherit;
-            font-size: 0.9rem;
+            font-size: 15px;
             font-weight: 600;
             cursor: pointer;
             text-decoration: none;
@@ -37,17 +40,65 @@
             background: var(--primary);
             color: #ffffff;
         }
-        .gov-placeholder {
-            background: var(--white);
-            border: 1px dashed #cbd5e1;
-            border-radius: 12px;
-            padding: 2.25rem 1.5rem;
-            text-align: center;
-            color: #475569;
+        .gov-kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+            gap: 1rem;
         }
-        .gov-placeholder h3 {
+        .gov-kpi-card {
+            background: var(--white);
+            border: 1px solid #e2e8f0;
+            border-radius: 12px;
+            padding: 1.25rem;
+            box-shadow: var(--shadow);
+        }
+        .gov-kpi-label {
+            font-size: 15px;
+            color: #64748b;
+            font-weight: 600;
+        }
+        .gov-kpi-value {
+            font-size: 2rem;
+            font-weight: 800;
             color: var(--navy);
-            margin-bottom: 0.4rem;
+            margin-top: 0.35rem;
+        }
+        .gov-info-icon {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: #e2e8f0;
+            color: #334155;
+            font-size: 12px;
+            font-weight: 700;
+            margin-left: 4px;
+            cursor: help;
+            vertical-align: middle;
+        }
+        .gov-bar-row {
+            margin-bottom: 0.9rem;
+        }
+        .gov-bar-header {
+            display: flex;
+            justify-content: space-between;
+            font-size: 15px;
+            font-weight: 600;
+            margin-bottom: 0.35rem;
+            color: var(--navy);
+        }
+        .gov-bar-track {
+            height: 14px;
+            background: #e2e8f0;
+            border-radius: 999px;
+            overflow: hidden;
+        }
+        .gov-bar-fill {
+            height: 100%;
+            background: linear-gradient(90deg, var(--primary), #1d4ed8);
+            border-radius: 999px;
         }
     </style>
 </head>
@@ -84,32 +135,30 @@
     </script>
 
     <!-- GOVERNANCE WORKSPACE -->
-    <div class="admin-wrapper">
+    <div class="admin-wrapper gov-shell">
         <header class="admin-header">
             <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0.75rem;">
                 <div>
                     <h1 data-i18n="gov.heading">Governance Suite (Close the Loop)</h1>
-                    <p style="color:#64748b; margin-top:0.3rem; font-size:0.95rem;" data-i18n="gw3.adminGovSubtitle">Overview of reference verification cases, trust scores, anomaly flags, and hash-chain integrity.</p>
+                    <p style="color:#64748b; margin-top:0.3rem; font-size:15px;">Performance, verification checks, patterns, and notices in one place.</p>
                 </div>
                 <div id="demoClockControls" hidden style="display:none; align-items:center; gap:0.4rem; flex-wrap:wrap; background:#fef3c7; border:1px solid #fcd34d; padding:0.45rem 0.7rem; border-radius:8px;">
-                    <span style="font-size:0.8rem; font-weight:700; color:#92400e;" data-i18n="clock.label">Demo time:</span>
-                    <button type="button" class="btn" data-demo-offset="3" style="padding:4px 8px; font-size:0.78rem; background:#fff; border:1px solid #d97706; color:#92400e;">+3d</button>
-                    <button type="button" class="btn" data-demo-offset="7" style="padding:4px 8px; font-size:0.78rem; background:#fff; border:1px solid #d97706; color:#92400e;">+7d</button>
-                    <button type="button" class="btn" data-demo-offset="15" style="padding:4px 8px; font-size:0.78rem; background:#fff; border:1px solid #d97706; color:#92400e;">+15d</button>
-                    <button type="button" class="btn" data-demo-offset="0" style="padding:4px 8px; font-size:0.78rem; background:#92400e; color:#fff;" data-i18n="clock.reset">Reset</button>
+                    <span style="font-size:14px; font-weight:700; color:#92400e;" data-i18n="clock.label">Demo time:</span>
+                    <button type="button" class="btn" data-demo-offset="3" style="padding:4px 8px; font-size:14px; background:#fff; border:1px solid #d97706; color:#92400e;">+3d</button>
+                    <button type="button" class="btn" data-demo-offset="7" style="padding:4px 8px; font-size:14px; background:#fff; border:1px solid #d97706; color:#92400e;">+7d</button>
+                    <button type="button" class="btn" data-demo-offset="15" style="padding:4px 8px; font-size:14px; background:#fff; border:1px solid #d97706; color:#92400e;">+15d</button>
+                    <button type="button" class="btn" data-demo-offset="0" style="padding:4px 8px; font-size:14px; background:#92400e; color:#fff;" data-i18n="clock.reset">Reset</button>
                 </div>
             </div>
         </header>
 
-        <!-- HASH-ROUTED TAB BAR -->
+        <!-- 5 CLEAN HASH-ROUTED TABS -->
         <nav id="govTabBar" class="gov-tabs" role="tablist" aria-label="Governance Tabs">
             <a href="#overview" class="gov-tab active" data-tab="overview" role="tab" data-i18n="gov.tabOverview">Overview</a>
-            <a href="#closure-reviews" class="gov-tab" data-tab="closure-reviews" role="tab" data-i18n="gov.tabClosureReviews">Closure Reviews</a>
+            <a href="#closures" class="gov-tab" data-tab="closures" role="tab">Closures</a>
             <a href="#patterns" class="gov-tab" data-tab="patterns" role="tab" data-i18n="gov.tabPatterns">Patterns</a>
             <a href="#evaluation" class="gov-tab" data-tab="evaluation" role="tab" data-i18n="gov.tabEvaluation">Evaluation</a>
-            <a href="#notices" class="gov-tab" data-tab="notices" role="tab" data-i18n="gov.tabNotices">Notices</a>
-            <a href="#audit-log" class="gov-tab" data-tab="audit-log" role="tab" data-i18n="gov.tabAuditLog">Audit Log</a>
-            <a href="#privacy-check" class="gov-tab" data-tab="privacy-check" role="tab" data-i18n="gov.tabPrivacyCheck">Privacy Check</a>
+            <a href="#audit-and-notices" class="gov-tab" data-tab="audit-and-notices" role="tab">Audit and Notices</a>
         </nav>
 
         <!-- TAB PANELS -->
@@ -117,7 +166,7 @@
             <div id="governanceOverview"></div>
         </section>
 
-        <section id="govPanel-closure-reviews" data-panel="closure-reviews" class="gov-tab-panel" hidden>
+        <section id="govPanel-closures" data-panel="closures" class="gov-tab-panel" hidden>
             <div id="governanceClosureReviews"></div>
         </section>
 
@@ -129,41 +178,41 @@
             <div id="governanceEvaluation"></div>
         </section>
 
-        <section id="govPanel-notices" data-panel="notices" class="gov-tab-panel" hidden>
-            <div id="governanceNotices"></div>
-        </section>
-
-        <section id="govPanel-audit-log" data-panel="audit-log" class="gov-tab-panel" hidden>
-            <div class="gov-placeholder">
-                <h3 data-i18n="gov.tabAuditLog">Audit Log</h3>
-                <p><strong data-i18n="gov.comingNext">Coming next</strong></p>
-                <p style="margin-top:0.35rem;" data-i18n="gov.comingNextDesc">This governance module is scheduled for the next update.</p>
-            </div>
-        </section>
-
-        <section id="govPanel-privacy-check" data-panel="privacy-check" class="gov-tab-panel" hidden>
-            <div class="gov-placeholder">
-                <h3 data-i18n="gov.tabPrivacyCheck">Privacy Check</h3>
-                <p><strong data-i18n="gov.comingNext">Coming next</strong></p>
-                <p style="margin-top:0.35rem;" data-i18n="gov.comingNextDesc">This governance module is scheduled for the next update.</p>
+        <section id="govPanel-audit-and-notices" data-panel="audit-and-notices" class="gov-tab-panel" hidden>
+            <div style="display:grid; gap:1.25rem;">
+                <div id="governanceNotices"></div>
+                <div id="governancePrivacyCard" class="gw3-panel" style="margin-top:0;">
+                    <h2 style="font-size:1.2rem; color:var(--navy); margin-bottom:0.5rem;">Privacy Check</h2>
+                    <p style="font-size:15px; color:#475569; margin-bottom:0.75rem;">
+                        Quick verification of how citizen and staff privacy is protected across CivicWatch.
+                    </p>
+                    <ul style="margin-left:1.25rem; font-size:15px; color:#334155; line-height:1.7;">
+                        <li>Phone numbers and email addresses are hidden automatically in public issue descriptions and RTI drafts.</li>
+                        <li>Public transparency reports display officers only as anonymized IDs (such as <strong>Officer #101</strong>), never names or emails.</li>
+                        <li>Citizen identities on the tracking page use an anonymous device ID instead of exposing personal accounts.</li>
+                        <li>Escalation notices contain no personal contact details.</li>
+                    </ul>
+                </div>
             </div>
         </section>
     </div>
 
     <script>
       (function () {
-        const VALID_TABS = [
-          "overview",
-          "closure-reviews",
-          "patterns",
-          "evaluation",
-          "notices",
-          "audit-log",
-          "privacy-check"
-        ];
+        const TAB_ALIASES = {
+          "overview": "overview",
+          "closures": "closures",
+          "closure-reviews": "closures",
+          "patterns": "patterns",
+          "evaluation": "evaluation",
+          "audit-and-notices": "audit-and-notices",
+          "notices": "audit-and-notices",
+          "audit-log": "audit-and-notices",
+          "privacy-check": "audit-and-notices"
+        };
 
         function activateTab(tabName) {
-          const target = VALID_TABS.includes(tabName) ? tabName : "overview";
+          const target = TAB_ALIASES[tabName] || "overview";
           document.querySelectorAll(".gov-tab").forEach((tab) => {
             const active = tab.dataset.tab === target;
             tab.classList.toggle("active", active);
@@ -184,7 +233,7 @@
       })();
     </script>
 
-    <!-- FIREBASE + AUTH GUARD + MODULES -->
+    <!-- FOOTER -->
     <footer style="text-align:center; padding:1.5rem 1rem; color:#64748b; font-size:0.85rem; border-top:1px solid #e2e8f0; margin-top:2rem;">
         <a href="transparency.html" style="color:#2563eb; margin:0 0.75rem;">Transparency</a>
         <a href="about-data.html" style="color:#2563eb; margin:0 0.75rem;">About Data</a>
