@@ -1,246 +1,101 @@
-# CivicWatch — Public Civic Issue Transparency Platform
+# CivicWatch — Close-the-Loop Civic Issue Accountability Platform
 
-> **Cyberthon Submission (`Gal_tech-Cyberthon`)**
-> A multi-page HTML/CSS/JavaScript web application backed by **Firebase Cloud Firestore** enabling citizens to report civic infrastructure issues, view public complaint cards with priority scoring and pending-day counters, monitor ward resolution progress bars, and update statuses from an officer admin panel.
+> **INCURSION 2027 — Track 04 (GW-3: Close the Loop)**
+> A multi-page HTML/CSS/Vanilla JS web application backed by **Firebase Authentication** and **Cloud Firestore** enabling citizens to lodge, track, and verify civic infrastructure complaints through a **3-lock closure engine**, **dynamic L1/L2/L3 SLA escalation**, **30-day fix warranty**, **tamper-evident SHA-256 audit log**, **explainable pattern analysis**, **seeded evaluation benchmarks**, **EN / मराठी / हिंदी** localization, and **one-click RTI draft generation**.
 
----
-
-## 1. Project Overview
-
-Traditional municipal complaint portals hide submitted issues from public view. **CivicWatch** introduces a public accountability layer using four static pages connected to Cloud Firestore (`Complaints` collection):
-
-- **`index.html`:** Landing page & ward performance dashboard (`wardDashboard`).
-- **`report.html`:** Citizen complaint submission form (`Pothole`, `Garbage Overflow`, `Broken Streetlight`, `Open Manhole`, `Water Leakage` across `Ward A`, `Ward B`, `Ward C`, optional image URL).
-- **`issues.html`:** Public issues feed (`issuesGrid`) displaying status badges, days pending, report counts, and calculated priority scores.
-- **`admin.html`:** Officer control table (`adminTableBody`) to transition complaint statuses (`Reported` → `Acknowledged` → `In Progress` → `Resolved`).
+> **Live Hosting:** https://failfirst.web.app  
+> **Repository:** https://github.com/Tejaswini-2006/incursion
 
 ---
 
-## 2. Implemented Features
+## 1. Pages
 
-Verified directly against `index.html`, `report.html`, `issues.html`, `admin.html`, `script.js`, and `firebase.js`:
-
-- **Issue Reporting (`report.html`):** Writes new documents to Firestore collection `Complaints` with `issueType`, `ward`, `description`, `imageUrl`, `status: "Reported"`, `reports: 1`, and `createdAt: Timestamp.now()`.
-- **Public Transparency Feed (`issues.html`):** Reads all documents from `Complaints` in real time via `onSnapshot()`, computes priority on the fly (never stored in Firestore), sorts unresolved complaints highest-first, and lists `Resolved` complaints at the end.
-
-### How Priority Is Calculated
-
-Priority is computed dynamically in `script.js` via `getPriority(complaint)` (and is not displayed for `Resolved` complaints):
-
-```text
-score = severity × 10 + min(reports, 10) × 5 + min(daysPending, 30) × 2
-```
-
-- **Severity weights:** `Open Manhole: 10`, `Water Leakage: 7`, `Pothole: 6`, `Garbage Overflow: 4`, `Broken Streetlight: 3`, any other type: `3`.
-- **Priority levels:** `Critical` (`≥ 100`, dark red), `High` (`70–99`, red), `Medium` (`40–69`, orange), `Low` (`< 40`, green).
-- **Ward Performance Dashboard (`index.html`):** Aggregates total vs. `Resolved` complaints per ward and renders percentage progress bars.
-- **Status Lifecycle Updates (`admin.html`):** Dropdown calling `updateDoc(doc(db, "Complaints", id), { status })` and refreshing views.
-
-> **Current Code Caveat:** Although comments mention real-time listeners and duplicate grouping, `onSnapshot()` is commented out in `script.js` (reads use one-shot `getDocs()`), and duplicate-complaint grouping is not yet implemented.
+| Page | Access | Purpose |
+|---|---|---|
+| `index.html` | Public | Landing page & ward resolution performance overview (`wardDashboard`) |
+| `report.html` | Public (Anon Auth) | Citizen complaint submission with optional photo compression (`<150 KB` JPEG), GPS pin, `complaintId` generation, duplicate grouping, and `reporterUid` capture |
+| `issues.html` | Public | Priority-sorted public feed (`issuesGrid`), PII-masked descriptions, Trust Score summary, and link to `transparency.html` |
+| `track.html` | Public (Anon Auth) | Complaint tracker (`?id=`), hand-off timeline (`held by X for N days`), real Firestore 3-lock verification (reporter-only Lock 2 + 50 m Lock 3 community votes), SHA-256 audit verification + in-memory tamper test, and EN/मराठी RTI draft export |
+| `transparency.html` | Public | Aggregated department and pseudonymized officer (`OFF-xxx`) metrics — no personal data |
+| `about-data.html` | Public | Synthetic data methodology, assumptions, limitations, and anti-manipulation controls |
+| `admin-login.html` | Public | Staff Login & Officer Registration (`role: "officer"`, `status: "pending"`), plus Forgot Password |
+| `admin.html` | Approved Staff | Complaints table, `Assign to me`, `Transfer to department`, `Mark as Fixed` Lock 1 modal, Admin-only `Force Close` (`ADMIN_OVERRIDE`), and Admin-only `Officer Approvals` |
+| `governance.html` | Approved Staff | Hash-routed tabs (`#overview`, `#closure-reviews`, `#patterns`, `#evaluation`, `#notices`, `#audit-log`, `#privacy-check`) plus Admin-only `Demo time` clock (`+3d`, `+7d`, `+15d`, `Reset`) |
 
 ---
 
-## 3. Architecture & Data Flow
+## 2. Core Features
 
-```mermaid
-flowchart TD
-    Citizen["Citizen Browser"] --> Report["report.html\n(Lodge Complaint)"]
-    Citizen --> Issues["issues.html\n(Public Grid + Priority Score)"]
-    Citizen --> Home["index.html\n(Ward Performance Bars)"]
-    Officer["Admin Browser"] --> Admin["admin.html\n(Status Dropdown Table)"]
-    Report & Issues & Home & Admin --> Script["script.js\n(ES Module Controller)"]
-    Script --> FB["firebase.js\n(Firebase SDK v10.7.1 CDN)"]
-    FB <--> Firestore[("Cloud Firestore\nCollection: 'Complaints'")]
-```
+- **3-Lock Closure Engine (`closure-engine.js`):**
+  - **Lock 1 (Evidence):** Staff submits via the **Mark as Fixed** modal on `admin.html` — mandatory remark (≥ 15 chars), fresh camera/file photo (≤ 24 h, compressed `<150 KB`), GPS within 50 m, and client-side 64-bit perceptual dHash check against the before-photo.
+  - **Lock 2 (Citizen):** Only the matching anonymous `reporterUid` sees **Confirm Fixed** / **Not Fixed (reason required)**. Rejections reopen the complaint (`Reopened`, `+25` priority boost). Includes 72 h fallback routing to Lock 3.
+  - **Lock 3 (Community):** Citizens within 50 m (browser GPS) vote once per `uid` in `Complaints/{id}/votes/{uid}`. `Resolved` is set by the system only when all 3 locks pass.
+  - **Admin Override:** Admins may force-close with a mandatory reason logged as `ADMIN_OVERRIDE` — excluded from verified closures and flagged as suspicious in Trust Score & Patterns.
+- **Dynamic Priority (`script.js`):** Computed on the fly via `getPriority(complaint)`:
+  ```text
+  score = severity × 10 + min(reports, 10) × 5 + min(daysPending, 30) × 2 + priorityBoost
+  ```
+  Severity weights: `Open Manhole: 10`, `Water Leakage: 7`, `Pothole: 6`, `Garbage Overflow: 4`, `Broken Streetlight: 3` (default `3`). Levels: `Critical` (≥ 100), `High` (70–99), `Medium` (40–69), `Low` (< 40). Hidden for `Resolved` complaints.
+- **Ownership & Persisted SLA Escalation (`sla-warranty.js`):**
+  - SLA tiers: Critical `24 h`, Medium `72 h`, Routine `7 d`.
+  - Transfers never reset `createdAt`.
+  - Idempotent `runEscalationSweep()` runs on staff load (`admin.html`, `governance.html`) and every 60 s, escalating **L1 / L2 / L3** once per level, appending `history` + `audit`, and generating immutable EN/MR/HI notices in `notices`.
+- **30-Day Fix Warranty (`sla-warranty.js`):** Tracks a 30-day watch window after closure; repeat issues within 50 m trigger `REOPENED_WARRANTY` with priority boost and reliability penalty.
+- **Tamper-Evident Audit Log (`audit-log.js`):** Append-only SHA-256 hash chain stored in `Complaints/{id}/audit`. Verify runs against live Firestore; Tamper Test runs strictly on an in-memory copy.
+- **Trust Score (`trust-score.js`):** `40%` verified closure + `30%` SLA compliance + `20%` fix durability + `10%` citizen rating.
+- **Patterns & Human Review Queue (`patterns.js`):** Per-department and per-officer (`OFF-xxx` pseudonym) tables with formulas under each column, 5 explainable suspicious-closure rules, `"For human review"` flags, and review decisions stored in `reviews`.
+- **Fixed-Seed Evaluation (`evaluation.js`):** Runs real SLA and closure-validation code over 300 seeded cases (`mulberry32`, seed `20270401`) displaying escalation accuracy + confusion matrix, closure precision/recall/F1 vs. 2 baselines, JSON export, and limitations.
+- **Multi-Language Support (`i18n.js`):** Full live **English (`en`) / Marathi (`mr`) / Hindi (`hi`)** switching with `Noto Sans Devanagari` fallback; stored Firestore values remain strictly in English.
+- **One-Click RTI Drafts (`rti-export.js`):** Copy or download structured **English** or **Marathi** RTI drafts referencing ticket ID, ward, SLA breach, warranty status, and audit head hash (PII redacted).
 
-### Technology Stack
+---
 
-| Layer | Technology |
+## 3. Firestore Collections
+
+| Collection / Path | Purpose |
 |---|---|
-| **Frontend** | HTML5, CSS3 (`style.css`), Vanilla JavaScript ES Modules (`script.js`) |
-| **Backend / Database** | Firebase Cloud Firestore (Web SDK `10.7.1` via `gstatic.com` CDN) |
-| **Auth (initialized)** | Firebase Auth imported in `firebase.js` (guard script currently missing) |
-| **Hosting Config** | Firebase Hosting (`firebase.json`, `.firebaserc`) |
+| `Complaints/{id}` | Main complaint record (`complaintId`, `issueType`, `ward`, `department`, `ownerLevel`, `ownerName`, `description`, `imageUrl`, `beforeHash`, `afterImage`, `afterHash`, `afterLocation`, `closureRemark`, `closedBy`, `reporterUid`, `status`, `reports`, `priorityBoost`, `escalationLevel`, `escalatedLevels`, `closure`, `history`, `createdAt`, `closedAt`, `adminOverride`) |
+| `Complaints/{id}/audit/{entryId}` | Append-only SHA-256 hash-chained audit entries (`index`, `prevHash`, `hash`, `eventType`, `status`, `actor`, `role`, `details`, `at`) |
+| `Complaints/{id}/votes/{uid}` | 50 m community confirmation votes (strictly 1 vote per `uid`: `fixed` / `broken`) |
+| `users/{uid}` | Staff profiles (`name`, `email`, `department`, `ward`, `employeeId`, `phone`, `role`: `"officer"` / `"admin"`, `status`: `"pending"` / `"approved"` / `"rejected"`) |
+| `notices/{docId}_L{n}` | Immutable auto-generated escalation notices with `en` / `mr` / `hi` text (no personal data) |
+| `reviews/{complaintDocId}` | Staff human-review decisions (`concern_confirmed` / `cleared`) for flagged patterns |
 
 ---
 
-## 4. Project Structure
+## 4. Security Rules (`firestore.rules`)
 
-```text
-Gal_tech-Cyberthon/
-├── .firebaserc       # Firebase CLI default project alias
-├── firebase.json     # Firebase Hosting configuration
-├── firebase.js       # Firebase app, Firestore & Auth initialization
-├── index.html        # Landing page & ward performance bars
-├── report.html       # Citizen complaint submission form
-├── issues.html       # Public issues listing page
-├── admin.html        # Officer status update table
-├── script.js         # Firestore CRUD, priority scoring & DOM rendering
-├── style.css         # Stylesheet
-└── README.md         # Project documentation
-```
+- `Complaints`: public `read`; validated citizen `create` (`status == 'Reported'`, `reports == 1`, string fields) or `isAdmin()`; `update` by approved staff, duplicate report `+1` increment, matching `reporterUid` Lock 2 update, or signed-in community Lock 3 update; `delete` only `isAdmin()`.
+- `Complaints/{id}/audit`: public `read`; create-only for signed-in users (`update, delete: false`).
+- `Complaints/{id}/votes/{uid}`: public `read`; create-only when `request.auth.uid == uid` and `vote` is `'fixed'` or `'broken'` (`update, delete: false`).
+- `users/{uid}`: owner or admin `read`; self-create strictly as `role: 'officer'`, `status: 'pending'`; `update, delete` only `isAdmin()`.
+- `notices/{noticeId}`: public `read`; create-only for approved staff (`update, delete: false`).
+- `reviews/{reviewId}`: `read, create, update` only for approved staff (`delete: false`).
 
 ---
 
-## 5. Prerequisites & Setup
+## 5. Setup & Deployment
 
-- Modern browser and a local static HTTP server (ES modules require HTTP, not `file://`).
-- Your own Firebase project with **Cloud Firestore** enabled if deploying an independent instance.
-
-### Running Locally
-
-```bash
-# 1. Clone the repository
-git clone https://github.com/Tejaswini-2006/Gal_tech-Cyberthon.git
-cd Gal_tech-Cyberthon
-
-# 2. Start a local static server
-python -m http.server 8000
-# Open http://localhost:8000/index.html
-```
-
-*(To use your own Firebase project, update the Firebase config object in `firebase.js` and `.firebaserc`.)*
-
-### Creating the Admin User (Firebase Authentication)
-
-The admin panel (`admin.html`) requires signing in through `admin-login.html` (**Staff Login**) using Firebase Email/Password authentication and a matching `users/{uid}` document in Firestore:
-
-1. Open the [Firebase Console](https://console.firebase.google.com/) and select your project (`failfirst`, or your own project).
-2. In the left sidebar, go to **Build → Authentication** and click **Get started** if it is not yet enabled.
-3. Under the **Sign-in method** tab, select **Email/Password**, enable it, and click **Save**.
-4. Go to the **Users** tab and click **Add user**.
-5. Enter the first admin **Email** and **Password**, click **Add user**, and copy the generated **User UID**.
-6. Go to **Build → Firestore Database**, open the `users` collection, and create a document whose **Document ID** is that exact **User UID** with:
-   - `name` (string): admin's display name
-   - `email` (string): admin's email
-   - `role` (string): `"admin"`
-   - `status` (string): `"approved"`
-7. Deploy or paste `firestore.rules` into **Build → Firestore Database → Rules**.
-
-Officers can then register from the **Register Officer** tab on `admin-login.html`; their account starts with `role: "officer"` and `status: "pending"` until an approved admin clicks **Approve** in the **Officer Approvals** section on `admin.html`.
-
-#### Firestore Security Rules (`firestore.rules`)
-
-```javascript
-rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-    function isSignedIn() {
-      return request.auth != null;
-    }
-
-    function userDoc() {
-      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
-    }
-
-    function hasUserDoc() {
-      return isSignedIn()
-        && exists(/databases/$(database)/documents/users/$(request.auth.uid));
-    }
-
-    function isAdmin() {
-      return hasUserDoc()
-        && userDoc().role == 'admin'
-        && userDoc().status == 'approved';
-    }
-
-    function isApprovedOfficer() {
-      return hasUserDoc()
-        && userDoc().role == 'officer'
-        && userDoc().status == 'approved';
-    }
-
-    function isValidCitizenComplaintCreate() {
-      return request.resource.data.keys().hasAll([
-          'issueType',
-          'ward',
-          'description',
-          'status',
-          'reports',
-          'complaintId'
-        ])
-        && request.resource.data.issueType is string
-        && request.resource.data.ward is string
-        && request.resource.data.description is string
-        && request.resource.data.complaintId is string
-        && request.resource.data.status == 'Reported'
-        && request.resource.data.reports == 1;
-    }
-
-    function isDuplicateReportIncrement() {
-      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reports'])
-        && request.resource.data.reports is int
-        && resource.data.reports is int
-        && request.resource.data.reports == resource.data.reports + 1;
-    }
-
-    match /users/{uid} {
-      allow read: if isSignedIn() && (request.auth.uid == uid || isAdmin());
-      allow create: if isSignedIn()
-        && request.auth.uid == uid
-        && request.resource.data.role == 'officer'
-        && request.resource.data.status == 'pending';
-      allow update, delete: if isAdmin();
-    }
-
-    match /Complaints/{complaintId} {
-      allow read: if true;
-      allow create: if isValidCitizenComplaintCreate() || isAdmin();
-      allow update: if isAdmin()
-        || isApprovedOfficer()
-        || isDuplicateReportIncrement();
-      allow delete: if isAdmin();
-    }
-  }
-}
-```
+1. **Firebase Console (`failfirst`):**
+   - Enable **Cloud Firestore**.
+   - Under **Build → Authentication → Sign-in method**, enable **Email/Password** (for staff) **and Anonymous** (for citizen reporter identity & community voting).
+   - Add the first admin user under **Authentication → Users** and copy the generated **UID**.
+   - Create `users/{UID}` in Firestore with:
+     ```json
+     { "name": "Admin Name", "email": "admin@example.com", "role": "admin", "status": "approved" }
+     ```
+2. **Deploy Rules & Hosting:**
+   ```bash
+   firebase deploy --only hosting,firestore:rules
+   ```
+3. **Run Locally:**
+   ```bash
+   python -m http.server 8000
+   # Open http://localhost:8000/index.html
+   ```
 
 ---
 
-## 6. Configuration Mismatches Observed
+## 6. Note
 
-Verified directly in repository configuration files:
-
-1. **`firebase.json` Public Directory:** `"public": "public"` is configured, while HTML/CSS/JS files reside in the repository root. Move static files into `public/` or change `"public"` to `"."` before running `firebase deploy`.
-2. **Firebase Project ID Alignment:** Both `.firebaserc` and `firebase.js` are now set to `failfirst`.
-3. **Missing `admin-guard.js`:** `admin.html` loads `<script type="module" src="admin-guard.js"></script>`, which is not present in the repository (and the logout block is commented out).
-
----
-
-## 7. Security Analysis
-
-- **Firebase Web Config:** `firebase.js` contains standard client-side Firebase web configuration (identifiers intentionally omitted from this README). Security for Firestore apps depends on **Firestore Security Rules**, not hiding the web config.
-- **Admin Access Control (High Priority):** Because `admin-guard.js` is missing and authentication isn't wired into `admin.html`, anyone able to open `admin.html` can invoke status updates unless Firestore Security Rules restrict writes to authenticated admin UIDs/claims.
-- **Stored XSS Risk (High Priority):** `loadIssues()`, `loadAdmin()`, and `wardDashboard()` build HTML via `innerHTML` using unescaped Firestore values (`issueType`, `ward`, `imageUrl`, `status`) and inline `onchange` handlers. Switch to `document.createElement()` / `textContent` and validate `imageUrl` schemes (`https://` only) before accepting untrusted public submissions.
-
----
-
-## 8. Feasibility & Scalability
-
-- **Feasibility:** Strong rapid-prototype architecture using serverless Firebase Firestore with zero custom backend server to maintain.
-- **Scalability:** Firestore scales reads/writes automatically, though `getDocs(collection(db, "Complaints"))` fetches the **entire** collection on every page load without pagination or server-side aggregation. Add query limits, ward/status indexes, and server-side Cloud Functions for ward stats before scaling to city-level volume.
-
----
-
-## 9. Future Scope
-
-- Implement `admin-guard.js` + Firebase Authentication login page and enforce strict **Firestore Security Rules** (public read, validated citizen create, admin-only status updates).
-- Replace `innerHTML` rendering with XSS-safe DOM builders (`textContent`) and URL protocol validation.
-- Re-enable `onSnapshot()` for real-time dashboard updates and add duplicate-issue grouping/upvoting.
-- Fix `firebase.json` (`"public"`) and align `.firebaserc` with `firebase.js`.
-- Replace external image URL text input with direct Firebase Storage uploads (with file type/size limits).
-
----
-
-## 10. Contributing
-
-1. Fork the repository and create a branch (`git checkout -b feature/your-feature`).
-2. Never commit Firebase service-account private keys or `.env` files.
-3. Test all 4 pages over a local HTTP server and verify Firestore security rules before deploying.
-
----
-
-## 11. Repository & License
-
-- **Repository:** https://github.com/Tejaswini-2006/Gal_tech-Cyberthon
-- **License:** No `LICENSE` file is currently present in the repository.
+*Demo prototype. All reference/evaluation data is simulated. Citizen identity uses Firebase Anonymous Auth (device-level ID); production deployments should use OTP verification and server-side evidence attestation.*

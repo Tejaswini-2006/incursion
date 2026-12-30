@@ -10,6 +10,7 @@
  */
 
 import { compareBeforeAfterHash, haversineDistanceMeters, CLUSTER_RADIUS_METERS } from "./triage.js";
+import { getNow } from "./sla-warranty.js";
 
 export const FALLBACK_72H_MS = 72 * 3600000;
 export const COMMUNITY_QUORUM = 2;
@@ -18,7 +19,7 @@ const LOCK_STORAGE_KEY = "civicwatch_gw3_locks_v1";
 /**
  * Evaluates Lock 1 (Evidence), Lock 2 (Citizen), and Lock 3 (Community).
  */
-export function evaluateThreeLocks(lockState = {}, nowMs = Date.now()) {
+export function evaluateThreeLocks(lockState = {}, nowMs = getNow()) {
   const blockers = [];
 
   // ---------- LOCK 1: EVIDENCE ----------
@@ -209,22 +210,23 @@ export function buildSyntheticDemoScenarios(nowMs = NOW()) {
     {
       id: "DEMO-REUSED-PHOTO",
       complaintId: "DEMO-A-2027-00001",
+      isSynthetic: true,
       isSyntheticDemo: true,
       scenarioLabel: "Fake / Reused Photo Rejection",
       issueType: "Pothole",
       ward: "Ward A",
       department: "Roads & Infrastructure",
-      contractor: "Apex Civic Works (Demo)",
-      description: "[SYNTHETIC DEMO] Deep pothole near station road. Contractor uploaded a reused before-photo.",
+      contractor: "Apex Civic Works",
+      description: "Deep pothole near station road. Contractor uploaded a reused before-photo.",
       status: "Resolution Submitted",
       reports: 4,
       citizenRating: 2,
       location: { lat: 18.52043, lng: 73.85674 },
       createdAt: new Date(nowMs - 4 * DAY).toISOString(),
       history: [
-        { status: "Reported", by: "Citizen Intake (Demo)", role: "citizen", at: new Date(nowMs - 4 * DAY).toISOString() },
-        { status: "In Progress", by: "Ward A Engineer (Demo)", role: "officer", at: new Date(nowMs - 2 * DAY).toISOString() },
-        { status: "Resolution Submitted", by: "Apex Civic Works (Demo)", role: "contractor", at: new Date(nowMs - 2 * HOUR).toISOString() }
+        { status: "Reported", by: "Citizen Intake", role: "citizen", at: new Date(nowMs - 4 * DAY).toISOString() },
+        { status: "In Progress", by: "Ward A Engineer", role: "officer", at: new Date(nowMs - 2 * DAY).toISOString() },
+        { status: "Resolution Submitted", by: "Apex Civic Works", role: "contractor", at: new Date(nowMs - 2 * HOUR).toISOString() }
       ],
       lockState: {
         evidence: {
@@ -241,22 +243,23 @@ export function buildSyntheticDemoScenarios(nowMs = NOW()) {
     {
       id: "DEMO-72H-FALLBACK",
       complaintId: "DEMO-B-2027-00002",
+      isSynthetic: true,
       isSyntheticDemo: true,
       scenarioLabel: "72h Citizen Fallback to Community",
       issueType: "Garbage Overflow",
       ward: "Ward B",
       department: "Sanitation",
-      contractor: "CleanCity Ops (Demo)",
-      description: "[SYNTHETIC DEMO] Overflowing market bin. Citizen did not reply within 72h; auto-routed to Lock 3.",
+      contractor: "CleanCity Ops",
+      description: "Overflowing market bin. Citizen did not reply within 72h; auto-routed to Lock 3.",
       status: "Resolution Submitted",
       reports: 5,
       citizenRating: 4,
       location: { lat: 18.52461, lng: 73.84778 },
       createdAt: new Date(nowMs - 5 * DAY).toISOString(),
       history: [
-        { status: "Reported", by: "Citizen Intake (Demo)", role: "citizen", at: new Date(nowMs - 5 * DAY).toISOString() },
-        { status: "Acknowledged", by: "Sanitation Inspector (Demo)", role: "officer", at: new Date(nowMs - 4 * DAY).toISOString() },
-        { status: "Resolution Submitted", by: "CleanCity Ops (Demo)", role: "contractor", at: new Date(nowMs - 76 * HOUR).toISOString() }
+        { status: "Reported", by: "Citizen Intake", role: "citizen", at: new Date(nowMs - 5 * DAY).toISOString() },
+        { status: "Acknowledged", by: "Sanitation Inspector", role: "officer", at: new Date(nowMs - 4 * DAY).toISOString() },
+        { status: "Resolution Submitted", by: "CleanCity Ops", role: "contractor", at: new Date(nowMs - 76 * HOUR).toISOString() }
       ],
       lockState: {
         lock1PassedAtMs: nowMs - 75 * HOUR, // >72h ago -> fallback triggered!
@@ -274,21 +277,22 @@ export function buildSyntheticDemoScenarios(nowMs = NOW()) {
     {
       id: "DEMO-SLA-BREACH",
       complaintId: "DEMO-C-2027-00003",
+      isSynthetic: true,
       isSyntheticDemo: true,
       scenarioLabel: "SLA Breach Auto-Escalation",
       issueType: "Open Manhole",
       ward: "Ward C",
       department: "Drainage & Sewerage",
-      contractor: "Metro Drain Co (Demo)",
-      description: "[SYNTHETIC DEMO] Critical open manhole left unaddressed for 52h (24h SLA breached -> Level 2 escalation).",
+      contractor: "Metro Drain Co",
+      description: "Critical open manhole left unaddressed for 52h (24h SLA breached -> Level 2 escalation).",
       status: "Acknowledged",
       reports: 9,
       citizenRating: 1,
       location: { lat: 18.51672, lng: 73.85625 },
       createdAt: new Date(nowMs - 52 * HOUR).toISOString(),
       history: [
-        { status: "Reported", by: "Citizen Intake (Demo)", role: "citizen", at: new Date(nowMs - 52 * HOUR).toISOString() },
-        { status: "Acknowledged", by: "Ward C Officer (Demo)", role: "officer", at: new Date(nowMs - 40 * HOUR).toISOString() }
+        { status: "Reported", by: "Citizen Intake", role: "citizen", at: new Date(nowMs - 52 * HOUR).toISOString() },
+        { status: "Acknowledged", by: "Ward C Officer", role: "officer", at: new Date(nowMs - 40 * HOUR).toISOString() }
       ],
       lockState: {
         evidence: {},
@@ -299,13 +303,14 @@ export function buildSyntheticDemoScenarios(nowMs = NOW()) {
     {
       id: "DEMO-VERIFIED-CLOSED",
       complaintId: "DEMO-A-2027-00004",
+      isSynthetic: true,
       isSyntheticDemo: true,
       scenarioLabel: "3-Lock VERIFIED_CLOSED",
       issueType: "Broken Streetlight",
       ward: "Ward A",
       department: "Electrical / Streetlights",
-      contractor: "BrightGrid Ltd (Demo)",
-      description: "[SYNTHETIC DEMO] LED fixture replaced. Passed Evidence, Citizen Fixed, and 3/2 Community confirmations.",
+      contractor: "BrightGrid Ltd",
+      description: "LED fixture replaced. Passed Evidence, Citizen Fixed, and 3/2 Community confirmations.",
       status: "VERIFIED_CLOSED",
       reports: 3,
       citizenRating: 5,
@@ -313,9 +318,9 @@ export function buildSyntheticDemoScenarios(nowMs = NOW()) {
       createdAt: new Date(nowMs - 9 * DAY).toISOString(),
       closedAt: new Date(nowMs - 6 * DAY).toISOString(),
       history: [
-        { status: "Reported", by: "Citizen Intake (Demo)", role: "citizen", at: new Date(nowMs - 9 * DAY).toISOString() },
-        { status: "In Progress", by: "Electrical Crew (Demo)", role: "officer", at: new Date(nowMs - 8 * DAY).toISOString() },
-        { status: "Resolution Submitted", by: "BrightGrid Ltd (Demo)", role: "contractor", at: new Date(nowMs - 7 * DAY).toISOString() },
+        { status: "Reported", by: "Citizen Intake", role: "citizen", at: new Date(nowMs - 9 * DAY).toISOString() },
+        { status: "In Progress", by: "Electrical Crew", role: "officer", at: new Date(nowMs - 8 * DAY).toISOString() },
+        { status: "Resolution Submitted", by: "BrightGrid Ltd", role: "contractor", at: new Date(nowMs - 7 * DAY).toISOString() },
         { status: "VERIFIED_CLOSED", by: "3-Lock Closure Engine", role: "system", at: new Date(nowMs - 6 * DAY).toISOString() }
       ],
       lockState: {
@@ -334,13 +339,14 @@ export function buildSyntheticDemoScenarios(nowMs = NOW()) {
     {
       id: "DEMO-WARRANTY-REOPEN",
       complaintId: "DEMO-B-2027-00005",
+      isSynthetic: true,
       isSyntheticDemo: true,
       scenarioLabel: "30-Day Repeat-Failure Reopen",
       issueType: "Water Leakage",
       ward: "Ward B",
       department: "Water Supply",
-      contractor: "AquaPipe Services (Demo)",
-      description: "[SYNTHETIC DEMO] Pipe burst again 12m from a fix verified 11 days ago -> REOPENED_WARRANTY (+25 priority boost).",
+      contractor: "AquaPipe Services",
+      description: "Pipe burst again 12m from a fix verified 11 days ago -> REOPENED_WARRANTY (+25 priority boost).",
       status: "REOPENED_WARRANTY",
       reports: 6,
       reopenedInWarranty: true,
@@ -352,7 +358,7 @@ export function buildSyntheticDemoScenarios(nowMs = NOW()) {
       createdAt: new Date(nowMs - 20 * DAY).toISOString(),
       closedAt: new Date(nowMs - 11 * DAY).toISOString(),
       history: [
-        { status: "Reported", by: "Citizen Intake (Demo)", role: "citizen", at: new Date(nowMs - 20 * DAY).toISOString() },
+        { status: "Reported", by: "Citizen Intake", role: "citizen", at: new Date(nowMs - 20 * DAY).toISOString() },
         { status: "VERIFIED_CLOSED", by: "3-Lock Closure Engine", role: "system", at: new Date(nowMs - 11 * DAY).toISOString() },
         { status: "REOPENED_WARRANTY", by: "30-Day Warranty Monitor", role: "system", at: new Date(nowMs - 6 * HOUR).toISOString() }
       ],

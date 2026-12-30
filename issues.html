@@ -34,6 +34,7 @@
             <section class="issues-feed">
                 <h2 data-i18n="issues.heading">Recent Public Reports</h2>
                 <p data-i18n="issues.priorityInfo" style="color:#64748b; font-size:0.9rem; margin:0.35rem 0 1.25rem;">Sorted by priority score (severity, reports, and days pending). Resolved issues appear last.</p>
+                <p style="margin:-0.75rem 0 1.25rem; font-size:0.88rem;"><a href="transparency.html" style="color:#2563eb; font-weight:600; text-decoration:underline;">View Public Transparency Metrics &rarr;</a></p>
                 <!-- REQUIRED ID -->
                 <div id="issuesGrid" class="issues-grid"></div>
             </section>
@@ -51,6 +52,12 @@
     </main>
 
     <!-- FIREBASE + SCRIPT (MODULE REQUIRED) -->
+    <footer style="text-align:center; padding:1.5rem 1rem; color:#64748b; font-size:0.85rem; border-top:1px solid #e2e8f0; margin-top:2rem;">
+        <a href="transparency.html" style="color:#2563eb; margin:0 0.75rem;">Transparency</a>
+        <a href="about-data.html" style="color:#2563eb; margin:0 0.75rem;">About Data</a>
+        <p style="margin-top:0.5rem;">Demo prototype. All data is simulated.</p>
+    </footer>
+
     <script type="module" src="i18n.js"></script>
     <script type="module" src="firebase.js"></script>
     <script type="module" src="script.js"></script>

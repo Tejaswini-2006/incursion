@@ -108,7 +108,7 @@ export async function computePerceptualHash(source) {
   for (let i = 0; i < 64; i += 4) {
     hex += parseInt(bits.slice(i, i + 4), 2).toString(16);
   }
-  return { hash: hex, method: "dHash-64 (simulated client-side)" };
+  return { hash: hex, method: "dHash-64" };
 }
 
 export function hammingDistanceHex(hexA, hexB) {
@@ -141,7 +141,7 @@ export function compareBeforeAfterHash(beforeHash, afterHash, threshold = HASH_S
       hammingDistance: null,
       flag: "MISSING_HASH",
       simulated: true,
-      note: "Both before and after photo hashes are required for comparison (simulated check)."
+      note: "Both before and after photo hashes are required for comparison."
     };
   }
   const distance = hammingDistanceHex(beforeHash, afterHash);

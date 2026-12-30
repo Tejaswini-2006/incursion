@@ -17,6 +17,7 @@
                 <a href="index.html" data-i18n="nav.home">Home</a>
                 <a href="track.html" data-i18n="nav.track">Track Complaint</a>
                 <a href="admin.html" class="active" data-i18n="nav.admin">Admin</a>
+                <a href="governance.html" data-i18n="nav.governance">Governance</a>
                 <span class="lang-switcher" aria-label="Language">
                     <button type="button" data-lang="en">EN</button><span>|</span><button type="button" data-lang="mr">मराठी</button><span>|</span><button type="button" data-lang="hi">हिंदी</button>
                 </span>
@@ -44,9 +45,10 @@
                 <h1 data-i18n="admin.heading">Officer Control Panel</h1>
                 <a href="#officerApprovalsSection" id="pendingOfficersBadge" hidden style="display:none; padding:4px 12px; border-radius:20px; background:#fef3c7; color:#92400e; font-size:0.85rem; font-weight:600; text-decoration:none; border:1px solid #fcd34d; cursor:pointer;"></a>
             </div>
-            <div style="margin-top: 0.75rem;">
+            <div style="margin-top: 0.75rem; display:flex; align-items:center; flex-wrap:wrap; gap:0.5rem;">
                 <button type="button" id="addSampleDataBtn" class="btn btn-primary" data-i18n="admin.addSampleData" hidden>Add sample data</button>
-                <span id="sampleDataMsg" style="margin-left: 0.75rem; font-size: 0.9rem; font-weight: 600;"></span>
+                <button type="button" id="clearSampleDataBtn" class="btn btn-secondary" style="color:#dc2626; border-color:#fca5a5; background:#fff;" data-i18n="admin.clearSampleData" hidden>Clear sample data</button>
+                <span id="sampleDataMsg" style="margin-left: 0.25rem; font-size: 0.9rem; font-weight: 600;"></span>
             </div>
         </header>
 
@@ -95,7 +97,50 @@
         </section>
     </div>
 
+    <!-- LOCK 1: MARK AS FIXED MODAL -->
+    <div id="markFixedModal" hidden style="position:fixed; inset:0; background:rgba(15,23,42,0.6); z-index:2000; display:none; align-items:center; justify-content:center; padding:1rem;">
+        <div class="form-card" style="width:100%; max-width:500px; max-height:90vh; overflow-y:auto;">
+            <h2 data-i18n="lock.modalTitle">Submit Fix Evidence (Lock 1)</h2>
+            <p id="markFixedComplaintMeta" style="font-size:0.85rem; color:#64748b; margin:0.35rem 0 1rem;"></p>
+
+            <form id="markFixedForm">
+                <input type="hidden" id="markFixedDocId">
+
+                <div class="form-group">
+                    <label><span data-i18n="lock.remarkLabel">Closure Remark (min 15 characters)</span> <span>*</span></label>
+                    <textarea id="closureRemarkInput" rows="3" minlength="15" required placeholder="Describe the completed repair work..." data-i18n-placeholder="lock.remarkPlaceholder"></textarea>
+                </div>
+
+                <div class="form-group">
+                    <label><span data-i18n="lock.photoLabel">After Photo (camera or file)</span> <span>*</span></label>
+                    <input type="file" id="afterPhotoInput" accept="image/*" capture="environment" required>
+                    <small class="hint-text" data-i18n="report.photoHint">Automatically resized and compressed before submitting</small>
+                </div>
+
+                <div class="form-group" style="padding:0.65rem 0.85rem; border:1px solid #cbd5e1; border-radius:8px; background:#f8fafc;">
+                    <div style="display:flex; align-items:center; justify-content:space-between; gap:0.5rem;">
+                        <span id="markFixedGpsStatus" style="font-size:0.84rem; color:#334155;" data-i18n="lock.gpsCapturing">Capturing GPS location...</span>
+                        <button type="button" id="markFixedRetryGps" class="btn btn-secondary" style="color:var(--navy); border-color:#cbd5e1; padding:4px 10px; font-size:0.78rem;" data-i18n="lock.gpsRetry">Retry GPS</button>
+                    </div>
+                </div>
+
+                <div id="markFixedErrors" style="margin-bottom:0.75rem; font-size:0.84rem; color:#dc2626; font-weight:500;"></div>
+
+                <div style="display:flex; gap:0.5rem; justify-content:flex-end;">
+                    <button type="button" id="markFixedCancel" class="btn btn-secondary" style="color:var(--navy); border-color:#cbd5e1;" data-i18n="lock.cancel">Cancel</button>
+                    <button type="submit" id="markFixedSubmit" class="btn btn-primary" data-i18n="lock.submitEvidence">Verify &amp; Submit Resolution</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <!-- FIREBASE + MODULE SCRIPT -->
+    <footer style="text-align:center; padding:1.5rem 1rem; color:#64748b; font-size:0.85rem; border-top:1px solid #e2e8f0; margin-top:2rem;">
+        <a href="transparency.html" style="color:#2563eb; margin:0 0.75rem;">Transparency</a>
+        <a href="about-data.html" style="color:#2563eb; margin:0 0.75rem;">About Data</a>
+        <p style="margin-top:0.5rem;">Demo prototype. All data is simulated.</p>
+    </footer>
+
     <script type="module" src="i18n.js"></script>
      <script type="module" src="admin-guard.js"></script>
     <script type="module" src="firebase.js"></script>

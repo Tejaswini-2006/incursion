@@ -142,6 +142,7 @@
     <script type="module">
         import { db } from "./firebase.js";
         import { t, tValue, formatDateTime } from "./i18n.js";
+        import { getNow } from "./sla-warranty.js";
         import {
             collection,
             query,
@@ -170,8 +171,9 @@
         let lastMessageKey = "";
 
         function renderTrackedComplaint(data, fallbackId) {
+            const nowMs = getNow();
             const days = data.createdAt && typeof data.createdAt.toMillis === "function"
-                ? Math.floor((Date.now() - data.createdAt.toMillis()) / 86400000)
+                ? Math.max(0, Math.floor((nowMs - data.createdAt.toMillis()) / 86400000))
                 : 0;
             const status = data.status || "Reported";
             const statusClass = escapeHtml(status.toLowerCase().replace(/\s+/g, ""));
@@ -188,21 +190,40 @@
 
             const history = Array.isArray(data.history) ? data.history : [];
             const timelineHtml = history.length > 0
-                ? history.map((entry) => {
-                    const entryStatus = escapeHtml(tValue("status", entry.status || "-"));
+                ? history.map((entry, idx) => {
+                    const entryMs = entry.at && typeof entry.at.toMillis === "function"
+                        ? entry.at.toMillis()
+                        : entry.at ? Date.parse(entry.at) : nowMs;
+                    const nextEntry = history[idx + 1];
+                    const nextMs = nextEntry
+                        ? (nextEntry.at && typeof nextEntry.at.toMillis === "function"
+                            ? nextEntry.at.toMillis()
+                            : Date.parse(nextEntry.at) || nowMs)
+                        : nowMs;
+                    const heldDays = Math.max(0, Math.floor((nextMs - entryMs) / 86400000));
+                    const holderName = entry.to || entry.by || "Staff";
+                    const entryLabel = entry.action === "TRANSFER"
+                        ? `${entry.action}: ${tValue("dept", entry.from || "-")} → ${tValue("dept", entry.to || "-")}`
+                        : entry.action === "ASSIGNED"
+                        ? `${entry.action}: ${entry.to || entry.by || "-"}`
+                        : entry.action === "ESCALATION"
+                        ? `${entry.action}: ${entry.from || "-"} → ${entry.to || "-"} (${tValue("status", entry.status || "-")})`
+                        : tValue("status", entry.status || "-");
                     const entryBy = escapeHtml(entry.by || "Staff");
                     const entryTime = escapeHtml(formatDateTime(entry.at));
+                    const reasonHtml = entry.reason ? `<div class="history-meta">${escapeHtml(entry.reason)}</div>` : "";
                     return `
                         <div class="history-item">
-                            <div><strong>${entryStatus}</strong></div>
-                            <div class="history-meta">${entryBy} &bull; ${entryTime}</div>
+                            <div><strong>${escapeHtml(entryLabel)}</strong></div>
+                            <div class="history-meta">${entryBy} &bull; ${entryTime} &bull; ${escapeHtml(t("own.heldBy", { name: holderName, days: heldDays }))}</div>
+                            ${reasonHtml}
                         </div>
                     `;
                 }).join("")
                 : `
                     <div class="history-item">
                         <div><strong>${escapeHtml(tValue("status", status))}</strong></div>
-                        <div class="history-meta">${escapeHtml(t("track.currentStatus"))}</div>
+                        <div class="history-meta">${escapeHtml(t("track.currentStatus"))} &bull; ${escapeHtml(t("own.heldBy", { name: data.ownerName || t("own.unassigned"), days }))}</div>
                     </div>
                 `;
 
@@ -286,6 +307,12 @@
         }
     </script>
     <script type="module" src="gw3-ui.js"></script>
+
+    <footer style="text-align:center; padding:1.5rem 1rem; color:#64748b; font-size:0.85rem; border-top:1px solid #e2e8f0; margin-top:2rem;">
+        <a href="transparency.html" style="color:#2563eb; margin:0 0.75rem;">Transparency</a>
+        <a href="about-data.html" style="color:#2563eb; margin:0 0.75rem;">About Data</a>
+        <p style="margin-top:0.5rem;">Demo prototype. All data is simulated.</p>
+    </footer>
 
 </body>
 </html>

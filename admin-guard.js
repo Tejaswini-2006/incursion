@@ -6,15 +6,30 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
 import {
   addDoc,
+  arrayUnion,
   collection,
+  deleteDoc,
   doc,
   getDoc,
+  getDocs,
   onSnapshot,
+  orderBy,
   query,
+  setDoc,
   Timestamp,
   updateDoc,
   where
 } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+import {
+  getDemoOffsetDays,
+  runEscalationSweep,
+  setDemoOffsetDays
+} from "./sla-warranty.js";
+import { appendFirestoreAuditEntry } from "./audit-log.js";
+import { inferDepartment } from "./trust-score.js";
+import { seedSyntheticComplaints, clearSyntheticComplaints } from "./seed-data.js";
+
+const SWEEP_FS = { collection, doc, getDocs, updateDoc, setDoc, addDoc, deleteDoc, query, where, orderBy, arrayUnion, Timestamp };
 
 function escapeHtml(value) {
   return String(value ?? "")
@@ -108,21 +123,21 @@ if (approvalsBody) {
 }
 
 const SAMPLE_COMPLAINTS = [
-  { issueType: "Pothole", ward: "Ward A", status: "Reported", reports: 1, daysAgo: 2, description: "[DEMO] Large pothole near main bus stop causing slow traffic." },
-  { issueType: "Open Manhole", ward: "Ward A", status: "Acknowledged", reports: 6, daysAgo: 5, description: "[DEMO] Uncovered manhole beside pedestrian crossing." },
-  { issueType: "Garbage Overflow", ward: "Ward B", status: "In Progress", reports: 4, daysAgo: 9, description: "[DEMO] Community bins overflowing near market lane." },
-  { issueType: "Broken Streetlight", ward: "Ward C", status: "Resolved", reports: 2, daysAgo: 35, description: "[DEMO] Streetlight pole out near park entrance." },
-  { issueType: "Water Leakage", ward: "Ward B", status: "Resolution Submitted", reports: 5, daysAgo: 12, description: "[DEMO] Continuous pipe leakage along cross road." },
-  { issueType: "Pothole", ward: "Ward C", status: "In Progress", reports: 3, daysAgo: 18, description: "[DEMO] Deep crater forming after rain near school gate." },
-  { issueType: "Garbage Overflow", ward: "Ward A", status: "Reported", reports: 1, daysAgo: 1, description: "[DEMO] Waste pile uncollected outside residential block." },
-  { issueType: "Broken Streetlight", ward: "Ward B", status: "Resolved", reports: 3, daysAgo: 40, description: "[DEMO] Two dark lamps on colony loop road." },
-  { issueType: "Water Leakage", ward: "Ward A", status: "Acknowledged", reports: 4, daysAgo: 7, description: "[DEMO] Valve dripping heavily near water tank corner." },
-  { issueType: "Open Manhole", ward: "Ward C", status: "In Progress", reports: 8, daysAgo: 14, description: "[DEMO] Cracked manhole cover posing hazard at night." },
-  { issueType: "Pothole", ward: "Ward B", status: "Resolution Submitted", reports: 2, daysAgo: 22, description: "[DEMO] Uneven road patch breaking apart near junction." },
-  { issueType: "Garbage Overflow", ward: "Ward C", status: "Acknowledged", reports: 3, daysAgo: 11, description: "[DEMO] Overflowing dumpster blocking sidewalk." },
-  { issueType: "Broken Streetlight", ward: "Ward A", status: "Resolved", reports: 1, daysAgo: 28, description: "[DEMO] Flickering streetlight repaired near library." },
-  { issueType: "Water Leakage", ward: "Ward C", status: "Reported", reports: 2, daysAgo: 3, description: "[DEMO] Roadside pipeline seepage flooding gutter." },
-  { issueType: "Open Manhole", ward: "Ward B", status: "Resolved", reports: 5, daysAgo: 31, description: "[DEMO] Missing drain slab replaced by maintenance team." }
+  { issueType: "Pothole", ward: "Ward A", status: "Reported", reports: 1, daysAgo: 2, description: "Large pothole near main bus stop causing slow traffic." },
+  { issueType: "Open Manhole", ward: "Ward A", status: "Acknowledged", reports: 6, daysAgo: 5, description: "Uncovered manhole beside pedestrian crossing." },
+  { issueType: "Garbage Overflow", ward: "Ward B", status: "In Progress", reports: 4, daysAgo: 9, description: "Community bins overflowing near market lane." },
+  { issueType: "Broken Streetlight", ward: "Ward C", status: "Resolved", reports: 2, daysAgo: 35, description: "Streetlight pole out near park entrance." },
+  { issueType: "Water Leakage", ward: "Ward B", status: "Resolution Submitted", reports: 5, daysAgo: 12, description: "Continuous pipe leakage along cross road." },
+  { issueType: "Pothole", ward: "Ward C", status: "In Progress", reports: 3, daysAgo: 18, description: "Deep crater forming after rain near school gate." },
+  { issueType: "Garbage Overflow", ward: "Ward A", status: "Reported", reports: 1, daysAgo: 1, description: "Waste pile uncollected outside residential block." },
+  { issueType: "Broken Streetlight", ward: "Ward B", status: "Resolved", reports: 3, daysAgo: 40, description: "Two dark lamps on colony loop road." },
+  { issueType: "Water Leakage", ward: "Ward A", status: "Acknowledged", reports: 4, daysAgo: 7, description: "Valve dripping heavily near water tank corner." },
+  { issueType: "Open Manhole", ward: "Ward C", status: "In Progress", reports: 8, daysAgo: 14, description: "Cracked manhole cover posing hazard at night." },
+  { issueType: "Pothole", ward: "Ward B", status: "Resolution Submitted", reports: 2, daysAgo: 22, description: "Uneven road patch breaking apart near junction." },
+  { issueType: "Garbage Overflow", ward: "Ward C", status: "Acknowledged", reports: 3, daysAgo: 11, description: "Overflowing dumpster blocking sidewalk." },
+  { issueType: "Broken Streetlight", ward: "Ward A", status: "Resolved", reports: 1, daysAgo: 28, description: "Flickering streetlight repaired near library." },
+  { issueType: "Water Leakage", ward: "Ward C", status: "Reported", reports: 2, daysAgo: 3, description: "Roadside pipeline seepage flooding gutter." },
+  { issueType: "Open Manhole", ward: "Ward B", status: "Resolved", reports: 5, daysAgo: 31, description: "Missing drain slab replaced by maintenance team." }
 ];
 
 function buildSampleHistory(item, createdMs, staffName) {
@@ -138,7 +153,7 @@ function buildSampleHistory(item, createdMs, staffName) {
       : Math.min(nowMs, createdMs + Math.round((totalSpan * idx) / (targetIdx + 1)));
     entries.push({
       status: statusOrder[idx],
-      by: idx === 0 ? "Citizen Report (Demo)" : staffName,
+      by: idx === 0 ? "Citizen Report" : staffName,
       role: idx === 0 ? "citizen" : "admin",
       at: Timestamp.fromMillis(stepMs)
     });
@@ -147,16 +162,19 @@ function buildSampleHistory(item, createdMs, staffName) {
 }
 
 function setupSampleDataButton(staffName) {
-  const btn = document.getElementById("addSampleDataBtn");
+  const addBtn = document.getElementById("addSampleDataBtn");
+  const clearBtn = document.getElementById("clearSampleDataBtn");
   const msg = document.getElementById("sampleDataMsg");
-  if (!btn) return;
+  if (!addBtn) return;
 
-  btn.hidden = false;
-  if (btn.dataset.bound === "true") return;
-  btn.dataset.bound = "true";
+  addBtn.hidden = false;
+  if (clearBtn) clearBtn.hidden = false;
+  if (addBtn.dataset.bound === "true") return;
+  addBtn.dataset.bound = "true";
 
-  btn.addEventListener("click", async () => {
-    btn.disabled = true;
+  addBtn.addEventListener("click", async () => {
+    addBtn.disabled = true;
+    if (clearBtn) clearBtn.disabled = true;
     if (msg) {
       lastSampleMsgState = { key: "admin.addingSample", params: null, color: "#475569" };
       msg.textContent = t("admin.addingSample");
@@ -164,30 +182,7 @@ function setupSampleDataButton(staffName) {
     }
 
     try {
-      const year = new Date().getFullYear();
-      let added = 0;
-
-      for (let idx = 0; idx < SAMPLE_COMPLAINTS.length; idx++) {
-        const item = SAMPLE_COMPLAINTS[idx];
-        const wardLetter = item.ward.trim().slice(-1).toUpperCase();
-        const randomDigits = String(Math.floor(10000 + Math.random() * 90000));
-        const complaintId = `CW-${wardLetter}-${year}-${randomDigits}`;
-        const createdMs = Date.now() - item.daysAgo * 86400000;
-
-        await addDoc(collection(db, "Complaints"), {
-          complaintId,
-          issueType: item.issueType,
-          ward: item.ward,
-          description: item.description,
-          imageUrl: "",
-          status: item.status,
-          reports: item.reports,
-          createdAt: Timestamp.fromMillis(createdMs),
-          history: buildSampleHistory(item, createdMs, staffName)
-        });
-        added++;
-      }
-
+      const added = await seedSyntheticComplaints({ db, fs: SWEEP_FS, staffName });
       if (msg) {
         lastSampleMsgState = { key: "admin.addedSample", params: { count: added }, color: "green" };
         msg.textContent = t("admin.addedSample", { count: added });
@@ -201,9 +196,36 @@ function setupSampleDataButton(staffName) {
         msg.style.color = "red";
       }
     } finally {
-      btn.disabled = false;
+      addBtn.disabled = false;
+      if (clearBtn) clearBtn.disabled = false;
     }
   });
+
+  if (clearBtn) {
+    clearBtn.addEventListener("click", async () => {
+      if (!confirm(t("admin.confirmClearSample"))) return;
+      clearBtn.disabled = true;
+      addBtn.disabled = true;
+      try {
+        const deleted = await clearSyntheticComplaints({ db, fs: SWEEP_FS });
+        if (msg) {
+          lastSampleMsgState = { key: "admin.clearedSample", params: { count: deleted }, color: "#15803d" };
+          msg.textContent = t("admin.clearedSample", { count: deleted });
+          msg.style.color = "#15803d";
+        }
+      } catch (err) {
+        console.error("Error clearing sample data:", err);
+        if (msg) {
+          lastSampleMsgState = { key: "admin.errorSample", params: null, color: "red" };
+          msg.textContent = t("admin.errorSample");
+          msg.style.color = "red";
+        }
+      } finally {
+        clearBtn.disabled = false;
+        addBtn.disabled = false;
+      }
+    });
+  }
 }
 
 function updateStaffInfoDisplay() {
@@ -211,8 +233,69 @@ function updateStaffInfoDisplay() {
   if (!staffInfo || !window.currentStaff) return;
   const roleLabel = tValue("role", window.currentStaff.role);
   staffInfo.textContent = `${window.currentStaff.name} (${roleLabel})`;
+  updateDemoClockBadge();
 }
 
+function updateDemoClockBadge() {
+  const staffInfo = document.getElementById("staffInfo");
+  if (!staffInfo) return;
+  let badge = document.getElementById("demoClockNavBadge");
+  const offset = getDemoOffsetDays();
+  if (offset > 0) {
+    if (!badge) {
+      badge = document.createElement("span");
+      badge.id = "demoClockNavBadge";
+      badge.style.cssText = "margin-left:0.5rem; padding:2px 8px; border-radius:999px; background:#fef08a; color:#854d0e; font-size:0.74rem; font-weight:700;";
+      staffInfo.insertAdjacentElement("afterend", badge);
+    }
+    badge.textContent = t("clock.active", { days: offset });
+  } else if (badge) {
+    badge.remove();
+  }
+}
+
+function setupDemoClockControls() {
+  const controls = document.getElementById("demoClockControls");
+  if (!controls) return;
+  controls.hidden = false;
+  controls.style.display = "flex";
+  if (controls.dataset.bound === "true") return;
+  controls.dataset.bound = "true";
+
+  controls.addEventListener("click", async (e) => {
+    const btn = e.target.closest("button[data-demo-offset]");
+    if (!btn) return;
+    const days = Number(btn.dataset.demoOffset) || 0;
+    setDemoOffsetDays(days);
+    updateDemoClockBadge();
+    try {
+      await triggerEscalationSweep();
+    } catch (err) {
+      console.error("Escalation sweep after clock change failed:", err);
+    }
+  });
+}
+
+let sweepIntervalId = null;
+
+async function triggerEscalationSweep() {
+  try {
+    const count = await runEscalationSweep({
+      db,
+      fs: SWEEP_FS,
+      appendAuditFn: (d, id, payload) => appendFirestoreAuditEntry(d, id, payload, SWEEP_FS),
+      inferDepartmentFn: inferDepartment
+    });
+    return count;
+  } catch (err) {
+    console.error("Escalation sweep error:", err);
+    return 0;
+  }
+}
+
+window.runCivicWatchEscalationSweep = triggerEscalationSweep;
+
+window.addEventListener("democlockchange", updateDemoClockBadge);
 window.addEventListener("languagechange", () => {
   updateStaffInfoDisplay();
   if (lastPendingSnap) renderPendingOfficers(lastPendingSnap);
@@ -269,6 +352,7 @@ onAuthStateChanged(auth, async (user) => {
 
     if (profile.role === "admin") {
       setupSampleDataButton(staffName);
+      setupDemoClockControls();
       if (stopApprovalsListener) stopApprovalsListener();
       const pendingQuery = query(
         collection(db, "users"),
@@ -280,6 +364,11 @@ onAuthStateChanged(auth, async (user) => {
         (err) => console.error("Error loading officer approvals:", err)
       );
     }
+
+    // Run persisted SLA escalation sweep on load and every 60 seconds while open
+    triggerEscalationSweep();
+    if (sweepIntervalId) clearInterval(sweepIntervalId);
+    sweepIntervalId = setInterval(triggerEscalationSweep, 60000);
   } catch (err) {
     console.error("Error verifying staff access:", err);
     await signOut(auth);

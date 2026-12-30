@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>About Data &amp; Methodology | CivicWatch</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+    <!-- NAVBAR -->
+    <nav class="navbar">
+        <div class="nav-container">
+            <a href="index.html" class="logo">CIVIC<span>WATCH</span></a>
+            <div class="nav-links">
+                <a href="index.html" data-i18n="nav.home">Home</a>
+                <a href="report.html" data-i18n="nav.report">Report Issue</a>
+                <a href="issues.html" data-i18n="nav.issues">View Issues</a>
+                <a href="track.html" data-i18n="nav.track">Track Complaint</a>
+                <a href="admin.html" data-i18n="nav.admin">Admin</a>
+                <span class="lang-switcher" aria-label="Language">
+                    <button type="button" data-lang="en">EN</button><span>|</span><button type="button" data-lang="mr">मराठी</button><span>|</span><button type="button" data-lang="hi">हिंदी</button>
+                </span>
+            </div>
+        </div>
+    </nav>
+
+    <main class="dashboard-container" style="max-width:900px;">
+        <div class="stats-card" style="line-height:1.65;">
+            <h1>About Data &amp; Methodology</h1>
+            <p style="color:#64748b; margin-top:0.35rem;">Transparency statement for CivicWatch (Track 04: Close the Loop).</p>
+
+            <h2 style="margin-top:1.5rem;">How Synthetic Data Was Generated</h2>
+            <p style="margin-top:0.4rem;">
+                Evaluation metrics in the Governance Evaluation tab are generated in-browser with a deterministic PRNG
+                (<code>mulberry32</code>, fixed seed <code>20270401</code>) producing <strong>300 labelled cases</strong>
+                across 5 civic issue types and 3 wards. Each case carries ground-truth labels
+                (<code>shouldEscalate</code>, <code>isFakeClosure</code>) and is evaluated directly by the real
+                SLA escalation and closure-validation code — never hardcoded numbers.
+            </p>
+
+            <h2 style="margin-top:1.5rem;">Assumptions &amp; Limitations</h2>
+            <ul style="margin:0.5rem 0 0 1.25rem; color:#334155;">
+                <li>SLA windows are fixed policy rules (Critical 24h, Medium 72h, Routine 7d) rather than negotiated municipal contracts.</li>
+                <li>Citizen identity in this prototype uses Firebase Anonymous Auth (device-level ID); production deployments should use OTP/verified civic identity.</li>
+                <li>Perceptual image hashing (64-bit dHash) runs client-side in-browser; production anti-fraud checks should execute server-side with EXIF/liveness attestation.</li>
+                <li>Outlier flags are labeled <strong>"For human review"</strong> and never represent an automated finding of guilt.</li>
+                <li>All data shown in reference cases and evaluation runs is synthetic and simulated for demonstration.</li>
+            </ul>
+
+            <h2 style="margin-top:1.5rem;">How False Reports and Manipulation Are Handled</h2>
+            <ul style="margin:0.5rem 0 0 1.25rem; color:#334155;">
+                <li><strong>Fake closure detection:</strong> Lock 1 requires a fresh (&le;24h) after-photo within 50 m GPS, a minimum 15-character closure remark, and a distinct perceptual hash compared with the before-photo.</li>
+                <li><strong>Copied or generic remarks:</strong> Pattern rules flag short/generic remarks (e.g., <em>"done"</em>, <em>"fixed"</em>) and remarks reused across 3 or more complaints for human review.</li>
+                <li><strong>Reused photos:</strong> Before/after perceptual dHash comparison flags identical or near-duplicate photos (Hamming distance &le;6/64).</li>
+                <li><strong>Citizen false rejections:</strong> Rejecting a fix requires a written reason, reopens the ticket with audit trail, and routes disputed closures to 50 m community verification.</li>
+                <li><strong>Spam &amp; duplicate reports:</strong> Nearby reports (same issue type within 50 m / ward) consolidate into one complaint's report counter, and community voting is strictly limited to one vote per authenticated UID.</li>
+                <li><strong>Privacy masking:</strong> Phone numbers and emails are automatically redacted from public descriptions and RTI drafts; public officer metrics display only anonymized pseudonym IDs (<code>OFF-xxx</code>).</li>
+            </ul>
+        </div>
+    </main>
+
+    <footer style="text-align:center; padding:1.5rem 1rem; color:#64748b; font-size:0.85rem; border-top:1px solid #e2e8f0; margin-top:2rem;">
+        <a href="transparency.html" style="color:#2563eb; margin:0 0.75rem;">Transparency</a>
+        <a href="about-data.html" style="color:#2563eb; margin:0 0.75rem;">About Data</a>
+        <p style="margin-top:0.5rem;">Demo prototype. All data is simulated.</p>
+    </footer>
+
+    <script type="module" src="i18n.js"></script>
+</body>
+</html>

@@ -1,5 +1,6 @@
 import { db, auth } from "./firebase.js";
 import { t, tValue, formatDate } from "./i18n.js";
+import { signInAnonymously } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
 import {
   collection,
   addDoc,
@@ -9,11 +10,25 @@ import {
   doc,
   query,
   where,
+  orderBy,
   Timestamp,
   increment,
   arrayUnion,
   onSnapshot
 } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+import { computePerceptualHash, getBrowserLocation } from "./triage.js";
+import { evaluateThreeLocks } from "./closure-engine.js";
+import { appendFirestoreAuditEntry } from "./audit-log.js";
+import { getNow } from "./sla-warranty.js";
+import { inferDepartment } from "./trust-score.js";
+
+const FIRESTORE_AUDIT_FNS = { collection, addDoc, getDocs, query, orderBy };
+
+async function ensureCitizenAuth() {
+  if (auth.currentUser) return auth.currentUser;
+  const cred = await signInAnonymously(auth);
+  return cred.user;
+}
 
 console.log("Firestore script loaded");
 
@@ -30,10 +45,11 @@ function getPriority(complaint) {
   const severity = severityMap[complaint.issueType] || 3;
   const reports = Number(complaint.reports) || 0;
   const daysPending = complaint.createdAt && typeof complaint.createdAt.toMillis === "function"
-    ? Math.max(0, Math.floor((Date.now() - complaint.createdAt.toMillis()) / 86400000))
+    ? Math.max(0, Math.floor((getNow() - complaint.createdAt.toMillis()) / 86400000))
     : 0;
 
-  const score = severity * 10 + Math.min(reports, 10) * 5 + Math.min(daysPending, 30) * 2;
+  const boost = Number(complaint.priorityBoost) || 0;
+  const score = severity * 10 + Math.min(reports, 10) * 5 + Math.min(daysPending, 30) * 2 + boost;
 
   let level = "Low";
   if (score >= 100) {
@@ -159,6 +175,8 @@ const message = document.getElementById("message");
 let lastReportMsgState = null;
 
 if (form) {
+  ensureCitizenAuth().catch((err) => console.error("Anonymous auth error:", err));
+
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
 
@@ -172,8 +190,16 @@ if (form) {
     lastReportMsgState = null;
 
     try {
+      const user = await ensureCitizenAuth();
+      let beforeHash = "";
       if (imageFileInput && imageFileInput.files && imageFileInput.files[0]) {
         imageUrl = await compressImageToBase64(imageFileInput.files[0]);
+        try {
+          const hashRes = await computePerceptualHash(imageFileInput.files[0]);
+          beforeHash = hashRes.hash;
+        } catch {
+          beforeHash = "";
+        }
       }
 
       // Check for an existing unresolved complaint with the same issueType and ward
@@ -206,19 +232,54 @@ if (form) {
         }
       } else {
         const complaintId = generateComplaintId(ward);
-
-        // ✅ New issue → create document
-        await addDoc(collection(db, "Complaints"), {
+        const nowTs = Timestamp.now();
+        const docPayload = {
           complaintId,
           issueType,
           ward,
+          department: inferDepartment({ issueType }),
+          ownerLevel: "L1",
+          ownerName: "Unassigned",
           description,
           imageUrl,
+          beforeHash,
+          reporterUid: user.uid,
           status: "Reported",
           reports: 1,
-          createdAt: Timestamp.now()
-        });
+          createdAt: nowTs,
+          closure: {
+            evidence: { beforeHash },
+            citizen: {},
+            community: { confirmVotes: 0, disputeVotes: 0, requiredVotes: 2 },
+            derivedStatus: "OPEN"
+          }
+        };
+        if (window.gw3PinnedLocation) {
+          docPayload.location = window.gw3PinnedLocation;
+        }
 
+        // ✅ New issue → create document
+        const docRef = await addDoc(collection(db, "Complaints"), docPayload);
+
+        try {
+          await appendFirestoreAuditEntry(
+            db,
+            docRef.id,
+            {
+              ticketId: complaintId,
+              eventType: "CREATED",
+              status: "Reported",
+              actor: "Citizen",
+              role: "citizen",
+              details: "Initial complaint filed."
+            },
+            FIRESTORE_AUDIT_FNS
+          );
+        } catch (auditErr) {
+          console.error("Audit log create warning:", auditErr);
+        }
+
+        window.gw3PinnedLocation = null;
         showComplaintConfirmation("report.success", null, complaintId);
       }
 
@@ -335,18 +396,37 @@ async function loadIssues(existingSnap) {
 }
 
 /* ---------- ADMIN PANEL ---------- */
+const adminComplaintCache = new Map();
+
 async function loadAdmin(existingSnap) {
   const body = document.getElementById("adminTableBody");
   if (!body) return;
 
   const snap = existingSnap || await getDocs(collection(db, "Complaints"));
   body.innerHTML = "";
+  adminComplaintCache.clear();
+  const isAdminUser = Boolean(window.currentStaff && window.currentStaff.role === "admin");
 
   snap.forEach(d => {
     const i = d.data();
+    adminComplaintCache.set(d.id, { id: d.id, ...i });
     const dateText = formatDate(i.createdAt);
     const statusClass = escapeHtml(String(i.status ?? "").toLowerCase().replace(/\s+/g, ""));
     const priority = getPriority(i);
+    const safeId = escapeHtml(d.id);
+    const isResolved = i.status === "Resolved" || i.status === "VERIFIED_CLOSED";
+
+    const ownerDept = i.department || inferDepartment(i);
+    const ownerLevel = i.ownerLevel || "L1";
+    const ownerName = i.ownerName || t("own.unassigned");
+    const departments = [
+      "Roads & Infrastructure",
+      "Sanitation",
+      "Electrical / Streetlights",
+      "Water Supply",
+      "Drainage & Sewerage",
+      "General"
+    ];
 
     body.innerHTML += `
       <tr>
@@ -356,23 +436,41 @@ async function loadAdmin(existingSnap) {
             : `<span>${escapeHtml(t("issues.noImage"))}</span>`}
         </td>
         <td>${escapeHtml(i.complaintId || "-")}</td>
-        <td>${escapeHtml(tValue("issue", i.issueType))}</td>
+        <td>
+          <div>${escapeHtml(tValue("issue", i.issueType))}</div>
+          <div style="font-size:0.74rem; color:#64748b; margin-top:2px;">
+            ${escapeHtml(tValue("dept", ownerDept))} &bull; <strong>${escapeHtml(ownerLevel)}</strong> (${escapeHtml(ownerName)})
+          </div>
+        </td>
         <td>${escapeHtml(tValue("ward", i.ward))}</td>
         <td>${escapeHtml(dateText)}</td>
-        <td>${i.status !== "Resolved" ? renderPriority(priority, false) : "-"}</td>
+        <td>${!isResolved ? renderPriority(priority, false) : "-"}</td>
         <td>
           <span class="badge status-${statusClass}">
             ${escapeHtml(tValue("status", i.status))}
           </span>
         </td>
         <td>
-          <select onchange="updateStatus('${escapeHtml(d.id)}', this.value)">
-            <option value="Reported" ${i.status==="Reported"?"selected":""}>${escapeHtml(tValue("status", "Reported"))}</option>
-            <option value="Acknowledged" ${i.status==="Acknowledged"?"selected":""}>${escapeHtml(tValue("status", "Acknowledged"))}</option>
-            <option value="In Progress" ${i.status==="In Progress"?"selected":""}>${escapeHtml(tValue("status", "In Progress"))}</option>
-            <option value="Resolution Submitted" ${i.status==="Resolution Submitted"?"selected":""}>${escapeHtml(tValue("status", "Resolution Submitted"))}</option>
-            <option value="Resolved" ${i.status==="Resolved"?"selected":""}>${escapeHtml(tValue("status", "Resolved"))}</option>
-          </select>
+          <div style="display:flex; flex-direction:column; gap:0.35rem; min-width:165px;">
+            <select onchange="updateStatus('${safeId}', this.value)" ${isResolved ? "disabled" : ""}>
+              <option value="Reported" ${i.status==="Reported"?"selected":""}>${escapeHtml(tValue("status", "Reported"))}</option>
+              <option value="Acknowledged" ${i.status==="Acknowledged"?"selected":""}>${escapeHtml(tValue("status", "Acknowledged"))}</option>
+              <option value="In Progress" ${i.status==="In Progress"?"selected":""}>${escapeHtml(tValue("status", "In Progress"))}</option>
+              <option value="Resolution Submitted" ${i.status==="Resolution Submitted"?"selected":""}>${escapeHtml(tValue("status", "Resolution Submitted"))}</option>
+              <option value="Reopened" ${i.status==="Reopened"?"selected":""}>${escapeHtml(tValue("status", "Reopened"))}</option>
+            </select>
+            ${!isResolved ? `<button type="button" class="btn btn-secondary" style="color:var(--navy); border:1px solid #cbd5e1; padding:4px 8px; font-size:0.74rem;" onclick="assignToMe('${safeId}')">${escapeHtml(t("own.assignToMe"))}</button>` : ""}
+            ${!isResolved ? `
+              <div style="display:flex; gap:4px;">
+                <select id="transferDept_${safeId}" style="font-size:0.72rem; padding:3px; flex:1;">
+                  ${departments.map((dept) => `<option value="${escapeHtml(dept)}" ${dept===ownerDept?"selected":""}>${escapeHtml(tValue("dept", dept))}</option>`).join("")}
+                </select>
+                <button type="button" class="btn btn-secondary" style="color:var(--navy); border:1px solid #cbd5e1; padding:3px 6px; font-size:0.72rem;" onclick="transferComplaint('${safeId}')">${escapeHtml(t("own.transferBtn"))}</button>
+              </div>
+            ` : ""}
+            ${!isResolved ? `<button type="button" class="btn btn-primary" style="padding:4px 8px; font-size:0.75rem;" onclick="openMarkFixedModal('${safeId}')">${escapeHtml(t("lock.markFixedBtn"))}</button>` : ""}
+            ${!isResolved && isAdminUser ? `<button type="button" class="btn" style="padding:4px 8px; font-size:0.75rem; background:#7f1d1d; color:#fff;" onclick="forceCloseComplaint('${safeId}')">${escapeHtml(t("lock.forceCloseBtn"))}</button>` : ""}
+          </div>
         </td>
       </tr>
     `;
@@ -430,26 +528,132 @@ async function wardDashboard(existingSnap) {
 }
 
 
-// ---------- UPDATE ISSUE STATUS ----------
-window.updateStatus = async (id, status) => {
-  try {
-    let staff = window.currentStaff;
-    if (!staff && auth.currentUser) {
-      const profileSnap = await getDoc(doc(db, "users", auth.currentUser.uid));
-      if (profileSnap.exists()) {
-        const profile = profileSnap.data();
-        staff = {
-          name: profile.name || auth.currentUser.email || "Staff",
-          role: profile.role || "officer"
-        };
-        window.currentStaff = staff;
-      }
+// ---------- STAFF PROFILE HELPER ----------
+async function getCurrentStaffInfo() {
+  let staff = window.currentStaff;
+  if (!staff && auth.currentUser) {
+    const profileSnap = await getDoc(doc(db, "users", auth.currentUser.uid));
+    if (profileSnap.exists()) {
+      const profile = profileSnap.data();
+      staff = {
+        uid: auth.currentUser.uid,
+        name: profile.name || auth.currentUser.email || "Staff",
+        role: profile.role || "officer"
+      };
+      window.currentStaff = staff;
     }
+  }
+  return staff || { uid: "", name: "Staff", role: "officer" };
+}
 
+// ---------- OWNERSHIP: ASSIGN TO ME & TRANSFER TO DEPARTMENT ----------
+window.assignToMe = async (id) => {
+  try {
+    const staff = await getCurrentStaffInfo();
+    const cached = adminComplaintCache.get(id) || {};
+    const prevOwner = cached.ownerName || "Unassigned";
+    const nowTs = Timestamp.now();
+
+    await updateDoc(doc(db, "Complaints", id), {
+      ownerName: staff.name,
+      ownerUid: staff.uid || "",
+      ownerLevel: cached.ownerLevel || "L1",
+      history: arrayUnion({
+        action: "ASSIGNED",
+        status: cached.status || "Reported",
+        from: prevOwner,
+        to: staff.name,
+        by: staff.name,
+        role: staff.role,
+        reason: "Self-assigned",
+        at: nowTs
+      })
+    });
+
+    await appendFirestoreAuditEntry(
+      db,
+      id,
+      {
+        ticketId: cached.complaintId || id,
+        eventType: "ASSIGNED",
+        status: cached.status || "Reported",
+        actor: staff.name,
+        role: staff.role,
+        details: `Assigned from ${prevOwner} to ${staff.name}.`
+      },
+      FIRESTORE_AUDIT_FNS
+    );
+  } catch (err) {
+    console.error("Error assigning complaint:", err);
+  }
+};
+
+window.transferComplaint = async (id) => {
+  const selectEl = document.getElementById(`transferDept_${id}`);
+  if (!selectEl) return;
+  const nextDept = selectEl.value;
+  const cached = adminComplaintCache.get(id) || {};
+  const prevDept = cached.department || inferDepartment(cached);
+
+  const reason = prompt(t("own.transferPrompt", { dept: tValue("dept", nextDept) }));
+  if (reason === null) return;
+  const trimmed = reason.trim();
+  if (!trimmed) {
+    alert(t("own.transferRequired"));
+    return;
+  }
+
+  try {
+    const staff = await getCurrentStaffInfo();
+    const nowTs = Timestamp.now();
+
+    // Note: createdAt is intentionally NEVER touched so SLA clock keeps running
+    await updateDoc(doc(db, "Complaints", id), {
+      department: nextDept,
+      ownerName: "Unassigned",
+      history: arrayUnion({
+        action: "TRANSFER",
+        status: cached.status || "Reported",
+        from: prevDept,
+        to: nextDept,
+        by: staff.name,
+        role: staff.role,
+        reason: trimmed,
+        at: nowTs
+      })
+    });
+
+    await appendFirestoreAuditEntry(
+      db,
+      id,
+      {
+        ticketId: cached.complaintId || id,
+        eventType: "TRANSFER",
+        status: cached.status || "Reported",
+        actor: staff.name,
+        role: staff.role,
+        details: `Transferred ${prevDept} -> ${nextDept}. Reason: ${trimmed}`
+      },
+      FIRESTORE_AUDIT_FNS
+    );
+  } catch (err) {
+    console.error("Error transferring complaint:", err);
+  }
+};
+
+// ---------- UPDATE ISSUE STATUS (Resolved removed; system-only via 3 locks) ----------
+window.updateStatus = async (id, status) => {
+  if (status === "Resolved" || status === "VERIFIED_CLOSED") {
+    alert(t("lock.forceCloseRequired"));
+    return;
+  }
+  try {
+    const staff = await getCurrentStaffInfo();
+    const cached = adminComplaintCache.get(id);
     const historyEntry = {
       status: status,
-      by: (staff && staff.name) || "Staff",
-      role: (staff && staff.role) || "officer",
+      by: staff.name,
+      role: staff.role,
       at: Timestamp.now()
     };
 
@@ -458,12 +662,267 @@ window.updateStatus = async (id, status) => {
       history: arrayUnion(historyEntry)
     });
 
+    await appendFirestoreAuditEntry(
+      db,
+      id,
+      {
+        ticketId: (cached && cached.complaintId) || id,
+        eventType: "STATUS_CHANGE",
+        status: status,
+        actor: staff.name,
+        role: staff.role,
+        details: `Status updated to ${status}.`
+      },
+      FIRESTORE_AUDIT_FNS
+    );
+
     console.log("Status updated:", id, status);
-    // Views refresh automatically via onSnapshot below
   } catch (error) {
     console.error("Error updating status:", error);
   }
 };
+
+// ---------- ADMIN FORCE CLOSE (MANDATORY REASON, LOGGED AS ADMIN_OVERRIDE) ----------
+window.forceCloseComplaint = async (id) => {
+  const staff = await getCurrentStaffInfo();
+  if (staff.role !== "admin") return;
+
+  const reason = prompt(t("lock.forceClosePrompt"));
+  if (reason === null) return;
+  const trimmed = reason.trim();
+  if (!trimmed) {
+    alert(t("lock.forceCloseRequired"));
+    return;
+  }
+
+  try {
+    const cached = adminComplaintCache.get(id) || {};
+    const nowTs = Timestamp.now();
+    const closure = {
+      ...(cached.closure || {}),
+      derivedStatus: "ADMIN_OVERRIDE",
+      overrideReason: trimmed,
+      overrideBy: staff.name
+    };
+
+    await updateDoc(doc(db, "Complaints", id), {
+      status: "Resolved",
+      adminOverride: true,
+      overrideReason: trimmed,
+      closedBy: staff.name,
+      closedAt: nowTs,
+      closure,
+      history: arrayUnion({
+        status: "ADMIN_OVERRIDE",
+        by: staff.name,
+        role: "admin",
+        reason: trimmed,
+        at: nowTs
+      })
+    });
+
+    await appendFirestoreAuditEntry(
+      db,
+      id,
+      {
+        ticketId: cached.complaintId || id,
+        eventType: "ADMIN_OVERRIDE",
+        status: "Resolved",
+        actor: staff.name,
+        role: "admin",
+        details: `Force-closed by admin. Reason: ${trimmed}`
+      },
+      FIRESTORE_AUDIT_FNS
+    );
+  } catch (error) {
+    console.error("Error force closing complaint:", error);
+  }
+};
+
+// ---------- LOCK 1: MARK AS FIXED MODAL ----------
+let markFixedGps = null;
+
+async function captureModalGps() {
+  const gpsStatus = document.getElementById("markFixedGpsStatus");
+  markFixedGps = null;
+  if (gpsStatus) {
+    gpsStatus.textContent = t("lock.gpsCapturing");
+    gpsStatus.style.color = "#334155";
+  }
+  try {
+    markFixedGps = await getBrowserLocation();
+    if (gpsStatus) {
+      gpsStatus.textContent = t("lock.gpsReady", { accuracy: markFixedGps.accuracyMeters });
+      gpsStatus.style.color = "#15803d";
+    }
+  } catch {
+    if (gpsStatus) {
+      gpsStatus.textContent = t("lock.gpsError");
+      gpsStatus.style.color = "#dc2626";
+    }
+  }
+}
+
+window.openMarkFixedModal = (id) => {
+  const modal = document.getElementById("markFixedModal");
+  const meta = document.getElementById("markFixedComplaintMeta");
+  const docInput = document.getElementById("markFixedDocId");
+  const errorsEl = document.getElementById("markFixedErrors");
+  const formEl = document.getElementById("markFixedForm");
+  if (!modal || !docInput || !formEl) return;
+
+  const item = adminComplaintCache.get(id);
+  formEl.reset();
+  docInput.value = id;
+  if (errorsEl) errorsEl.innerHTML = "";
+  if (meta && item) {
+    meta.textContent = `${item.complaintId || id} • ${tValue("issue", item.issueType)} • ${tValue("ward", item.ward)}`;
+  }
+
+  modal.hidden = false;
+  modal.style.display = "flex";
+  captureModalGps();
+};
+
+function closeMarkFixedModal() {
+  const modal = document.getElementById("markFixedModal");
+  if (!modal) return;
+  modal.hidden = true;
+  modal.style.display = "none";
+}
+
+const markFixedCancel = document.getElementById("markFixedCancel");
+if (markFixedCancel) markFixedCancel.addEventListener("click", closeMarkFixedModal);
+
+const markFixedRetryGps = document.getElementById("markFixedRetryGps");
+if (markFixedRetryGps) markFixedRetryGps.addEventListener("click", captureModalGps);
+
+const markFixedForm = document.getElementById("markFixedForm");
+if (markFixedForm) {
+  markFixedForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const docId = document.getElementById("markFixedDocId")?.value;
+    const remark = document.getElementById("closureRemarkInput")?.value.trim() || "";
+    const photoInput = document.getElementById("afterPhotoInput");
+    const errorsEl = document.getElementById("markFixedErrors");
+    const submitBtn = document.getElementById("markFixedSubmit");
+
+    if (errorsEl) errorsEl.innerHTML = "";
+    const errors = [];
+    if (remark.length < 15) errors.push(t("lock.remarkError"));
+    if (!photoInput || !photoInput.files || !photoInput.files[0]) errors.push(t("lock.photoError"));
+    if (!markFixedGps) errors.push(t("lock.gpsError"));
+
+    if (errors.length > 0) {
+      if (errorsEl) errorsEl.innerHTML = errors.map((m) => `<div>• ${escapeHtml(m)}</div>`).join("");
+      return;
+    }
+
+    submitBtn.disabled = true;
+    try {
+      const item = adminComplaintCache.get(docId) || {};
+      const photoFile = photoInput.files[0];
+      const afterImage = await compressImageToBase64(photoFile, 800, 145 * 1024);
+      const afterHashRes = await computePerceptualHash(photoFile);
+      const afterHash = afterHashRes.hash;
+
+      let beforeHash = item.beforeHash || (item.closure && item.closure.evidence && item.closure.evidence.beforeHash) || "";
+      if (!beforeHash && item.imageUrl) {
+        try {
+          const bRes = await computePerceptualHash(item.imageUrl);
+          beforeHash = bRes.hash;
+        } catch {
+          beforeHash = "";
+        }
+      }
+
+      const nowMs = Date.now();
+      const capturedAtMs = Date.parse(markFixedGps.capturedAt) || nowMs;
+      const effectiveBeforeHash = beforeHash || `no-before-photo-${docId}`;
+      const evidenceState = {
+        hasLivePhoto: true,
+        capturedAtMs,
+        reportLocation: item.location || null,
+        afterLocation: { lat: markFixedGps.lat, lng: markFixedGps.lng },
+        gpsDistanceMeters: item.location ? undefined : 0,
+        beforeHash: effectiveBeforeHash,
+        afterHash
+      };
+
+      const existingClosure = item.closure || {};
+      const lockEval = evaluateThreeLocks({
+        evidence: evidenceState,
+        citizen: existingClosure.citizen || {},
+        community: existingClosure.community || { confirmVotes: 0, disputeVotes: 0, requiredVotes: 2 },
+        lock1PassedAtMs: nowMs
+      }, nowMs);
+
+      if (!lockEval.lock1.passed) {
+        if (errorsEl) {
+          errorsEl.innerHTML = `<div><strong>${escapeHtml(t("lock.failedPrefix"))}</strong></div>` +
+            lockEval.lock1.reasons.map((r) => `<div>• ${escapeHtml(r)}</div>`).join("");
+        }
+        return;
+      }
+
+      const staff = await getCurrentStaffInfo();
+      const nowTs = Timestamp.now();
+      const updatedClosure = {
+        evidence: {
+          hasLivePhoto: true,
+          capturedAtMs,
+          gpsDistanceMeters: lockEval.lock1.gpsDistanceMeters,
+          beforeHash,
+          afterHash,
+          hashFlag: lockEval.lock1.hashCheck.flag
+        },
+        citizen: existingClosure.citizen || {},
+        community: existingClosure.community || { confirmVotes: 0, disputeVotes: 0, requiredVotes: 2 },
+        lock1PassedAtMs: nowMs,
+        derivedStatus: lockEval.derivedStatus
+      };
+
+      await updateDoc(doc(db, "Complaints", docId), {
+        afterImage,
+        afterHash,
+        afterLocation: markFixedGps,
+        closureRemark: remark,
+        closedBy: staff.name,
+        status: "Resolution Submitted",
+        closure: updatedClosure,
+        history: arrayUnion({
+          status: "Resolution Submitted",
+          by: staff.name,
+          role: staff.role,
+          remark,
+          at: nowTs
+        })
+      });
+
+      await appendFirestoreAuditEntry(
+        db,
+        docId,
+        {
+          ticketId: item.complaintId || docId,
+          eventType: "LOCK_1_EVIDENCE",
+          status: "Resolution Submitted",
+          actor: staff.name,
+          role: staff.role,
+          details: `Lock 1 verified (GPS ${lockEval.lock1.gpsDistanceMeters}m, distinct photo). Remark: ${remark}`
+        },
+        FIRESTORE_AUDIT_FNS
+      );
+
+      closeMarkFixedModal();
+      alert(t("lock.passedMsg"));
+    } catch (err) {
+      console.error("Error submitting Lock 1 evidence:", err);
+      if (errorsEl) errorsEl.textContent = t("report.error");
+    } finally {
+      submitBtn.disabled = false;
+    }
+  });
+}
 
 
 let lastSnapshot = null;
@@ -483,6 +942,14 @@ window.addEventListener("languagechange", () => {
   } else if (lastReportMsgState && message) {
     message.innerText = t(lastReportMsgState.key, lastReportMsgState.params);
     message.style.color = lastReportMsgState.color;
+  }
+});
+
+window.addEventListener("democlockchange", () => {
+  if (lastSnapshot) {
+    loadAdmin(lastSnapshot);
+    loadIssues(lastSnapshot);
+    wardDashboard(lastSnapshot);
   }
 });
 

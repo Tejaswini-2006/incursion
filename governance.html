@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title data-i18n="gov.title">Governance | CivicWatch</title>
+    <link rel="stylesheet" href="style.css">
+    <style>
+        .gov-tabs {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.45rem;
+            margin: 1.25rem 0 1.5rem;
+            padding: 0.4rem;
+            background: var(--white);
+            border: 1px solid #e2e8f0;
+            border-radius: 12px;
+            box-shadow: var(--shadow);
+        }
+        .gov-tab {
+            padding: 0.6rem 1rem;
+            border: none;
+            border-radius: 8px;
+            background: transparent;
+            color: #475569;
+            font-family: inherit;
+            font-size: 0.9rem;
+            font-weight: 600;
+            cursor: pointer;
+            text-decoration: none;
+        }
+        .gov-tab:hover {
+            background: #f1f5f9;
+            color: var(--navy);
+        }
+        .gov-tab.active {
+            background: var(--primary);
+            color: #ffffff;
+        }
+        .gov-placeholder {
+            background: var(--white);
+            border: 1px dashed #cbd5e1;
+            border-radius: 12px;
+            padding: 2.25rem 1.5rem;
+            text-align: center;
+            color: #475569;
+        }
+        .gov-placeholder h3 {
+            color: var(--navy);
+            margin-bottom: 0.4rem;
+        }
+    </style>
+</head>
+
+<body class="bg-light">
+
+    <!-- NAVBAR (staff-only Governance link) -->
+    <nav class="navbar">
+        <div class="nav-container">
+            <a href="index.html" class="logo">CIVIC<span>WATCH</span></a>
+            <div class="nav-links">
+                <a href="index.html" data-i18n="nav.home">Home</a>
+                <a href="track.html" data-i18n="nav.track">Track Complaint</a>
+                <a href="admin.html" data-i18n="nav.admin">Admin</a>
+                <a href="governance.html" class="active" data-i18n="nav.governance">Governance</a>
+                <span class="lang-switcher" aria-label="Language">
+                    <button type="button" data-lang="en">EN</button><span>|</span><button type="button" data-lang="mr">मराठी</button><span>|</span><button type="button" data-lang="hi">हिंदी</button>
+                </span>
+                <span id="staffInfo" style="color: #cbd5e1; margin-left: 1.5rem; font-size: 0.9rem; font-weight: 500;"></span>
+                <button onclick="logout()" class="btn btn-secondary" style="margin-left: 0.75rem; padding: 6px 14px;" data-i18n="nav.logout">Logout</button>
+            </div>
+        </div>
+    </nav>
+
+    <script type="module">
+      import { auth } from "./firebase.js";
+      import { signOut } from
+      "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+
+      window.logout = async () => {
+        await signOut(auth);
+        window.location.href = "admin-login.html";
+      };
+    </script>
+
+    <!-- GOVERNANCE WORKSPACE -->
+    <div class="admin-wrapper">
+        <header class="admin-header">
+            <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0.75rem;">
+                <div>
+                    <h1 data-i18n="gov.heading">Governance Suite (Close the Loop)</h1>
+                    <p style="color:#64748b; margin-top:0.3rem; font-size:0.95rem;" data-i18n="gw3.adminGovSubtitle">Overview of reference verification cases, trust scores, anomaly flags, and hash-chain integrity.</p>
+                </div>
+                <div id="demoClockControls" hidden style="display:none; align-items:center; gap:0.4rem; flex-wrap:wrap; background:#fef3c7; border:1px solid #fcd34d; padding:0.45rem 0.7rem; border-radius:8px;">
+                    <span style="font-size:0.8rem; font-weight:700; color:#92400e;" data-i18n="clock.label">Demo time:</span>
+                    <button type="button" class="btn" data-demo-offset="3" style="padding:4px 8px; font-size:0.78rem; background:#fff; border:1px solid #d97706; color:#92400e;">+3d</button>
+                    <button type="button" class="btn" data-demo-offset="7" style="padding:4px 8px; font-size:0.78rem; background:#fff; border:1px solid #d97706; color:#92400e;">+7d</button>
+                    <button type="button" class="btn" data-demo-offset="15" style="padding:4px 8px; font-size:0.78rem; background:#fff; border:1px solid #d97706; color:#92400e;">+15d</button>
+                    <button type="button" class="btn" data-demo-offset="0" style="padding:4px 8px; font-size:0.78rem; background:#92400e; color:#fff;" data-i18n="clock.reset">Reset</button>
+                </div>
+            </div>
+        </header>
+
+        <!-- HASH-ROUTED TAB BAR -->
+        <nav id="govTabBar" class="gov-tabs" role="tablist" aria-label="Governance Tabs">
+            <a href="#overview" class="gov-tab active" data-tab="overview" role="tab" data-i18n="gov.tabOverview">Overview</a>
+            <a href="#closure-reviews" class="gov-tab" data-tab="closure-reviews" role="tab" data-i18n="gov.tabClosureReviews">Closure Reviews</a>
+            <a href="#patterns" class="gov-tab" data-tab="patterns" role="tab" data-i18n="gov.tabPatterns">Patterns</a>
+            <a href="#evaluation" class="gov-tab" data-tab="evaluation" role="tab" data-i18n="gov.tabEvaluation">Evaluation</a>
+            <a href="#notices" class="gov-tab" data-tab="notices" role="tab" data-i18n="gov.tabNotices">Notices</a>
+            <a href="#audit-log" class="gov-tab" data-tab="audit-log" role="tab" data-i18n="gov.tabAuditLog">Audit Log</a>
+            <a href="#privacy-check" class="gov-tab" data-tab="privacy-check" role="tab" data-i18n="gov.tabPrivacyCheck">Privacy Check</a>
+        </nav>
+
+        <!-- TAB PANELS -->
+        <section id="govPanel-overview" data-panel="overview" class="gov-tab-panel">
+            <div id="governanceOverview"></div>
+        </section>
+
+        <section id="govPanel-closure-reviews" data-panel="closure-reviews" class="gov-tab-panel" hidden>
+            <div id="governanceClosureReviews"></div>
+        </section>
+
+        <section id="govPanel-patterns" data-panel="patterns" class="gov-tab-panel" hidden>
+            <div id="governancePatterns"></div>
+        </section>
+
+        <section id="govPanel-evaluation" data-panel="evaluation" class="gov-tab-panel" hidden>
+            <div id="governanceEvaluation"></div>
+        </section>
+
+        <section id="govPanel-notices" data-panel="notices" class="gov-tab-panel" hidden>
+            <div id="governanceNotices"></div>
+        </section>
+
+        <section id="govPanel-audit-log" data-panel="audit-log" class="gov-tab-panel" hidden>
+            <div class="gov-placeholder">
+                <h3 data-i18n="gov.tabAuditLog">Audit Log</h3>
+                <p><strong data-i18n="gov.comingNext">Coming next</strong></p>
+                <p style="margin-top:0.35rem;" data-i18n="gov.comingNextDesc">This governance module is scheduled for the next update.</p>
+            </div>
+        </section>
+
+        <section id="govPanel-privacy-check" data-panel="privacy-check" class="gov-tab-panel" hidden>
+            <div class="gov-placeholder">
+                <h3 data-i18n="gov.tabPrivacyCheck">Privacy Check</h3>
+                <p><strong data-i18n="gov.comingNext">Coming next</strong></p>
+                <p style="margin-top:0.35rem;" data-i18n="gov.comingNextDesc">This governance module is scheduled for the next update.</p>
+            </div>
+        </section>
+    </div>
+
+    <script>
+      (function () {
+        const VALID_TABS = [
+          "overview",
+          "closure-reviews",
+          "patterns",
+          "evaluation",
+          "notices",
+          "audit-log",
+          "privacy-check"
+        ];
+
+        function activateTab(tabName) {
+          const target = VALID_TABS.includes(tabName) ? tabName : "overview";
+          document.querySelectorAll(".gov-tab").forEach((tab) => {
+            const active = tab.dataset.tab === target;
+            tab.classList.toggle("active", active);
+            tab.setAttribute("aria-selected", String(active));
+          });
+          document.querySelectorAll(".gov-tab-panel").forEach((panel) => {
+            panel.hidden = panel.dataset.panel !== target;
+          });
+        }
+
+        function syncFromHash() {
+          const raw = window.location.hash.replace(/^#/, "").trim().toLowerCase();
+          activateTab(raw || "overview");
+        }
+
+        window.addEventListener("hashchange", syncFromHash);
+        syncFromHash();
+      })();
+    </script>
+
+    <!-- FIREBASE + AUTH GUARD + MODULES -->
+    <footer style="text-align:center; padding:1.5rem 1rem; color:#64748b; font-size:0.85rem; border-top:1px solid #e2e8f0; margin-top:2rem;">
+        <a href="transparency.html" style="color:#2563eb; margin:0 0.75rem;">Transparency</a>
+        <a href="about-data.html" style="color:#2563eb; margin:0 0.75rem;">About Data</a>
+        <p style="margin-top:0.5rem;">Demo prototype. All data is simulated.</p>
+    </footer>
+
+    <script type="module" src="i18n.js"></script>
+    <script type="module" src="admin-guard.js"></script>
+    <script type="module" src="firebase.js"></script>
+    <script type="module" src="gw3-ui.js"></script>
+</body>
+</html>

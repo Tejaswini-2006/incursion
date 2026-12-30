@@ -8,7 +8,7 @@
  *   - 10% Citizen Rating (1-5 scaled to 0-100)
  */
 
-import { evaluateSLA } from "./sla-warranty.js";
+import { evaluateSLA, getNow } from "./sla-warranty.js";
 import { evaluateThreeLocks } from "./closure-engine.js";
 
 const DEFAULT_NEUTRAL_RATING = 3.5;
@@ -25,7 +25,7 @@ export function inferDepartment(complaint) {
   return complaint.department || DEPT_BY_ISSUE[complaint.issueType] || "General";
 }
 
-export function computeTrustScore(complaints = [], nowMs = Date.now()) {
+export function computeTrustScore(complaints = [], nowMs = getNow()) {
   const list = Array.isArray(complaints) ? complaints : [];
   if (list.length === 0) {
     return {
@@ -45,6 +45,7 @@ export function computeTrustScore(complaints = [], nowMs = Date.now()) {
   let breachedCount = 0;
   let reopenedCount = 0;
   let duplicatePhotoRejections = 0;
+  let adminOverrideCount = 0;
   let ratingSum = 0;
   let ratingCount = 0;
   let totalOverdueHours = 0;
@@ -58,14 +59,25 @@ export function computeTrustScore(complaints = [], nowMs = Date.now()) {
       totalOverdueHours += sla.overdueHours;
     }
 
+    const isAdminOverride =
+      Boolean(c.adminOverride) ||
+      (c.closure && c.closure.derivedStatus === "ADMIN_OVERRIDE") ||
+      (Array.isArray(c.history) && c.history.some((h) => h.status === "ADMIN_OVERRIDE"));
+
+    if (isAdminOverride) {
+      adminOverrideCount++;
+    }
+
     const isClosed = c.status === "VERIFIED_CLOSED" || c.status === "Resolved";
     if (isClosed) {
       closedCount++;
-      if (c.status === "VERIFIED_CLOSED") {
-        verifiedClosedCount++;
-      } else if (c.lockState) {
-        const locks = evaluateThreeLocks(c.lockState, nowMs);
-        if (locks.allPassed) verifiedClosedCount++;
+      if (!isAdminOverride) {
+        if (c.status === "VERIFIED_CLOSED" || (c.closure && c.closure.derivedStatus === "VERIFIED_CLOSED")) {
+          verifiedClosedCount++;
+        } else if (c.lockState || c.closure) {
+          const locks = evaluateThreeLocks(c.closure || c.lockState, nowMs);
+          if (locks.allPassed) verifiedClosedCount++;
+        }
       }
     }
 
@@ -133,6 +145,13 @@ export function computeTrustScore(complaints = [], nowMs = Date.now()) {
       label: `${reopenedCount} repeat failure(s) within 30-day warranty`
     });
   }
+  if (adminOverrideCount > 0) {
+    flags.push({
+      code: "ADMIN_OVERRIDE_CLOSURE",
+      severity: "high",
+      label: `${adminOverrideCount} admin override force-close(s)`
+    });
+  }
 
   return {
     total: list.length,
@@ -150,7 +169,7 @@ export function computeTrustScore(complaints = [], nowMs = Date.now()) {
   };
 }
 
-export function computeGroupedTrustScores(complaints = [], groupBy = "ward", nowMs = Date.now()) {
+export function computeGroupedTrustScores(complaints = [], groupBy = "ward", nowMs = getNow()) {
   const buckets = {};
   for (const c of complaints || []) {
     let key = "Unknown";

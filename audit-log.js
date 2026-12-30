@@ -181,6 +181,34 @@ export async function buildChainFromHistory(ticketId, history = []) {
   return chain;
 }
 
+export async function fetchFirestoreAuditChain(db, complaintDocId, fs) {
+  const q = fs.query(
+    fs.collection(db, "Complaints", complaintDocId, "audit"),
+    fs.orderBy("index", "asc")
+  );
+  const snap = await fs.getDocs(q);
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+}
+
+export async function appendFirestoreAuditEntry(db, complaintDocId, payload, fs) {
+  const existing = await fetchFirestoreAuditChain(db, complaintDocId, fs);
+  const updated = await appendAuditEntry(existing, payload);
+  const latest = updated[updated.length - 1];
+  await fs.addDoc(fs.collection(db, "Complaints", complaintDocId, "audit"), {
+    index: latest.index,
+    ticketId: latest.ticketId,
+    prevHash: latest.prevHash,
+    hash: latest.hash,
+    eventType: latest.eventType,
+    status: latest.status,
+    actor: latest.actor,
+    role: latest.role,
+    details: latest.details || "",
+    at: latest.at
+  });
+  return updated;
+}
+
 export function shortHash(hash) {
   const s = String(hash || "");
   if (s.length <= 16) return s || "-";

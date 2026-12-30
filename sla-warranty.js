@@ -46,10 +46,45 @@ function toMillis(ts) {
   return Number.isNaN(parsed) ? null : parsed;
 }
 
+export const DEMO_CLOCK_STORAGE_KEY = "civicwatch_demo_offset_days";
+
+export function getDemoOffsetDays() {
+  if (typeof localStorage === "undefined") return 0;
+  const val = Number(localStorage.getItem(DEMO_CLOCK_STORAGE_KEY) || "0");
+  return Number.isFinite(val) && val > 0 ? val : 0;
+}
+
+export function setDemoOffsetDays(days) {
+  const safe = Math.max(0, Number(days) || 0);
+  if (typeof localStorage !== "undefined") {
+    try {
+      if (safe === 0) localStorage.removeItem(DEMO_CLOCK_STORAGE_KEY);
+      else localStorage.setItem(DEMO_CLOCK_STORAGE_KEY, String(safe));
+    } catch {
+      // Ignore storage errors
+    }
+  }
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("democlockchange", { detail: { offsetDays: safe } }));
+  }
+  return safe;
+}
+
+export function resetDemoClock() {
+  return setDemoOffsetDays(0);
+}
+
 /**
- * Evaluates current SLA clock, breach state, and automatic escalation tier.
+ * Single shared clock function used across SLA, warranty, closure, and priority calculations.
  */
-export function evaluateSLA(complaint, nowMs = Date.now()) {
+export function getNow() {
+  return Date.now() + getDemoOffsetDays() * 86400000;
+}
+
+/**
+ * Evaluates current SLA clock, breach state, and L1/L2/L3 automatic escalation tier.
+ */
+export function evaluateSLA(complaint, nowMs = getNow()) {
   const policy = getSLAPolicy(complaint && complaint.issueType);
   const createdMs = toMillis(complaint && complaint.createdAt) ?? nowMs;
   const isClosed =
@@ -73,14 +108,18 @@ export function evaluateSLA(complaint, nowMs = Date.now()) {
   let escalatedTo = "Assigned Ward Officer";
 
   if (isBreached) {
-    if (overdueHours >= policy.slaHours) {
+    if (overdueHours >= policy.slaHours * 2) {
+      escalationLevel = 3;
+      escalatedStatus = "SLA_BREACHED_L3";
+      escalatedTo = "Municipal Commissioner";
+    } else if (overdueHours >= policy.slaHours) {
       escalationLevel = 2;
       escalatedStatus = "SLA_BREACHED_L2";
-      escalatedTo = "Municipal Commissioner Desk";
+      escalatedTo = "Zonal Commissioner";
     } else {
       escalationLevel = 1;
       escalatedStatus = "SLA_BREACHED_L1";
-      escalatedTo = "Department Head / Zonal Engineer";
+      escalatedTo = "Department Head";
     }
   }
 
@@ -149,7 +188,7 @@ function buildHandoffHistory(complaint, policy, createdMs, escalatedStatus, esca
 /**
  * Evaluates the 30-day fix warranty window after a ticket is VERIFIED_CLOSED (or Resolved).
  */
-export function evaluateWarranty(complaint, nowMs = Date.now()) {
+export function evaluateWarranty(complaint, nowMs = getNow()) {
   const isClosed =
     complaint &&
     (complaint.status === "VERIFIED_CLOSED" || complaint.status === "Resolved");
@@ -192,7 +231,7 @@ export function evaluateWarranty(complaint, nowMs = Date.now()) {
 export function checkWarrantyReopen(
   existingComplaints,
   newReport,
-  nowMs = Date.now(),
+  nowMs = getNow(),
   radiusMeters = CLUSTER_RADIUS_METERS
 ) {
   if (!Array.isArray(existingComplaints) || !newReport) return null;
@@ -235,6 +274,125 @@ export function checkWarrantyReopen(
   }
 
   return null;
+}
+
+export function buildEscalationNoticeText({ complaintId, department, ward, issueType, hoursOverdue, fromLevel, toLevel }) {
+  return {
+    en: [
+      `ESCALATION NOTICE — ${toLevel}`,
+      `Ticket ID: ${complaintId}`,
+      `Department: ${department} | Ward: ${ward}`,
+      `Issue: ${issueType}`,
+      `Escalation: ${fromLevel} -> ${toLevel}`,
+      `SLA Overdue: ${hoursOverdue} hours`,
+      `Action Required: Immediate resolution and status update mandated under CivicWatch SLA policy.`
+    ].join("\n"),
+    mr: [
+      `वरिष्ठ स्तरावर सूचना — ${toLevel}`,
+      `तक्रार क्रमांक: ${complaintId}`,
+      `विभाग: ${department} | प्रभाग: ${ward}`,
+      `समस्या: ${issueType}`,
+      `स्तरवाढ: ${fromLevel} -> ${toLevel}`,
+      `SLA उशीर: ${hoursOverdue} तास`,
+      `आवश्यक कार्यवाही: CivicWatch SLA नियमानुसार तातडीने दुरुस्ती व अपडेट नोंदवावा.`
+    ].join("\n"),
+    hi: [
+      `उच्च स्तर सूचना — ${toLevel}`,
+      `शिकायत क्रमांक: ${complaintId}`,
+      `विभाग: ${department} | वार्ड: ${ward}`,
+      `समस्या: ${issueType}`,
+      `स्तर वृद्धि: ${fromLevel} -> ${toLevel}`,
+      `SLA विलंब: ${hoursOverdue} घंटे`,
+      `आवश्यक कार्रवाई: CivicWatch SLA नीति के तहत तुरंत समाधान और स्थिति अपडेट आवश्यक है।`
+    ].join("\n")
+  };
+}
+
+/**
+ * Persisted escalation sweep (idempotent — never escalates the same level twice).
+ * Updates complaint escalationLevel/ownerLevel, history, audit subcollection, and `notices` collection.
+ */
+export async function runEscalationSweep({ db, fs, appendAuditFn, inferDepartmentFn, nowMs = getNow() }) {
+  const snap = await fs.getDocs(fs.collection(db, "Complaints"));
+  let escalatedCount = 0;
+
+  for (const d of snap.docs) {
+    const c = d.data();
+    if (c.status === "Resolved" || c.status === "VERIFIED_CLOSED") continue;
+
+    const sla = evaluateSLA(c, nowMs);
+    if (!sla.isBreached || sla.escalationLevel <= 0) continue;
+
+    const recordedLevels = Array.isArray(c.escalatedLevels) ? c.escalatedLevels : [];
+    const currentLevel = Number(c.escalationLevel) || 0;
+    const targetLevel = sla.escalationLevel;
+
+    // Never escalate the same level twice
+    if (targetLevel <= currentLevel || recordedLevels.includes(targetLevel)) continue;
+
+    const fromLevel = currentLevel > 0 ? `L${currentLevel}` : (c.ownerLevel || "L1");
+    const toLevel = `L${targetLevel}`;
+    const department = c.department || (inferDepartmentFn ? inferDepartmentFn(c) : "General");
+    const ticketId = c.complaintId || d.id;
+    const nowTs = fs.Timestamp.now();
+
+    await fs.updateDoc(fs.doc(db, "Complaints", d.id), {
+      escalationLevel: targetLevel,
+      ownerLevel: toLevel,
+      slaStatus: sla.escalatedStatus,
+      escalatedLevels: fs.arrayUnion(targetLevel),
+      history: fs.arrayUnion({
+        action: "ESCALATION",
+        status: sla.escalatedStatus,
+        from: fromLevel,
+        to: toLevel,
+        by: "System",
+        role: "system",
+        reason: `SLA breached by ${sla.overdueHours}h`,
+        at: nowTs
+      })
+    });
+
+    if (appendAuditFn) {
+      await appendAuditFn(db, d.id, {
+        ticketId,
+        eventType: "SLA_ESCALATION",
+        status: sla.escalatedStatus,
+        actor: "System",
+        role: "system",
+        details: `Escalated ${fromLevel} -> ${toLevel} (${sla.overdueHours}h overdue).`
+      });
+    }
+
+    const noticeId = `${d.id}_L${targetLevel}`;
+    const text = buildEscalationNoticeText({
+      complaintId: ticketId,
+      department,
+      ward: c.ward || "Unknown",
+      issueType: c.issueType || "Civic Issue",
+      hoursOverdue: sla.overdueHours,
+      fromLevel,
+      toLevel
+    });
+
+    // Deterministic ID prevents duplicate notices across concurrent sweeps
+    await fs.setDoc(fs.doc(db, "notices", noticeId), {
+      complaintDocId: d.id,
+      complaintId: ticketId,
+      department,
+      ward: c.ward || "Unknown",
+      issueType: c.issueType || "Civic Issue",
+      hoursOverdue: sla.overdueHours,
+      fromLevel,
+      toLevel,
+      text,
+      createdAt: nowTs
+    });
+
+    escalatedCount++;
+  }
+
+  return escalatedCount;
 }
 
 export function formatHours(hours) {
