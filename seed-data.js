@@ -28,11 +28,11 @@ export const SAMPLE_OFFICERS = [
 ];
 
 const SAMPLE_IMAGE_MAP = {
-  "Open Manhole": { before: "assets/samples/manhole-before.jpg", after: "assets/samples/manhole-after.jpg" },
-  "Garbage Overflow": { before: "assets/samples/garbage-before.jpg", after: "assets/samples/garbage-after.jpg" },
-  "Pothole": { before: "assets/samples/pothole-before.jpg", after: "assets/samples/pothole-after.jpg" },
-  "Water Leakage": { before: "assets/samples/leak-before.jpg", after: "assets/samples/leak-after.jpg" },
-  "Broken Streetlight": { before: "assets/samples/streetlight-before.jpg", after: "assets/samples/streetlight-after.jpg" }
+  "Open Manhole": { before: "./assets/samples/manhole-before.jpg", after: "./assets/samples/manhole-after.jpg" },
+  "Garbage Overflow": { before: "./assets/samples/garbage-before.jpg", after: "./assets/samples/garbage-after.jpg" },
+  "Pothole": { before: "./assets/samples/pothole-before.jpg", after: "./assets/samples/pothole-after.jpg" },
+  "Water Leakage": { before: "./assets/samples/leak-before.jpg", after: "./assets/samples/leak-after.jpg" },
+  "Broken Streetlight": { before: "./assets/samples/streetlight-before.jpg", after: "./assets/samples/streetlight-after.jpg" }
 };
 
 // 25 distinct realistic field-verified closure remarks (15–40 words each)
@@ -297,8 +297,12 @@ export async function seedSyntheticComplaints({ db, fs }) {
       });
     }
 
+    const hasValidEvidence = Boolean(afterImage) && s.fakeType !== "reused_photo";
     const closure = {
       evidence: {
+        status: s.fakeType === "reused_photo" ? "REJECTED" : hasValidEvidence ? "PASSED" : "PENDING",
+        verified: hasValidEvidence,
+        freshAtSubmission: hasValidEvidence,
         hasLivePhoto: Boolean(afterImage),
         capturedAtMs: s.fallback72h ? nowMs - 8 * HOUR : closedMs || nowMs - 2 * HOUR,
         gpsDistanceMeters: 14,

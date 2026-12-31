@@ -96,6 +96,8 @@
 
 ---
 
-## 6. Note
+## 6. Data Disclosure & Note (INCURSION 2027 Round 2)
 
-*Demo prototype. All reference/evaluation data is simulated. Citizen identity uses Firebase Anonymous Auth (device-level ID); production deployments should use OTP verification and server-side evidence attestation.*
+- **Synthetic / sample data only:** No organizer dataset is used, and no real citizen or staff PII is stored or displayed. All sample complaints, local sample photos (`./assets/samples/`), and 300-case evaluation benchmarks are synthetic and clearly documented on `about-data.html`.
+- **Known limitations:** SLA tiers are fixed policy rules, perceptual image hashing (64-bit dHash) runs client-side in-browser, and citizen identity uses Firebase Anonymous Auth (device-level ID) rather than OTP verification.
+- *Demo prototype. All reference/evaluation data is simulated.*

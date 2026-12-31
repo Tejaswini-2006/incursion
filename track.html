@@ -177,7 +177,12 @@
                 : 0;
             const status = data.status || "Reported";
             const statusClass = escapeHtml(status.toLowerCase().replace(/\s+/g, ""));
-            const currentIndex = STEPS.indexOf(status === "Resolution Submitted" ? "In Progress" : status);
+            const currentIndex =
+                status === "VERIFIED_CLOSED" || status === "Resolved"
+                    ? 3
+                    : status === "Resolution Submitted"
+                    ? 2
+                    : STEPS.indexOf(status);
             const reportCount = Number(data.reports) || 1;
             const reportWord = reportCount === 1 ? t("track.person") : t("track.people");
 
@@ -292,6 +297,14 @@
                 renderTrackedComplaint(lastTrackData, lastTrackId);
             } else if (lastMessageKey) {
                 trackMessage.innerText = t(lastMessageKey);
+            }
+        });
+
+        window.addEventListener("complaintstatusupdated", (e) => {
+            if (e.detail && e.detail.data) {
+                lastTrackData = e.detail.data;
+                lastTrackId = e.detail.data.complaintId || lastTrackId;
+                renderTrackedComplaint(lastTrackData, lastTrackId);
             }
         });
 

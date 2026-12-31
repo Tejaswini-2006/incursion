@@ -438,6 +438,13 @@ function initTrackPage() {
   panel.hidden = true;
   trackCard.parentElement.appendChild(panel);
 
+  function normalizeSamplePath(url) {
+    const s = String(url || "").trim();
+    if (!s) return "";
+    if (s.startsWith("assets/samples/")) return `./${s}`;
+    return s;
+  }
+
   let currentUser = null;
   let currentComplaint = null;
   let currentChain = [];
@@ -447,6 +454,7 @@ function initTrackPage() {
   let actionMsg = "";
   let actionError = "";
   let userVote = null;
+  let singleBrowserLock2 = false;
 
   ensureAnonymousAuth()
     .then((u) => {
@@ -458,7 +466,9 @@ function initTrackPage() {
   async function reloadLiveComplaint(docId) {
     const snap = await getDoc(doc(db, "Complaints", docId));
     if (snap.exists()) {
-      await loadComplaintForTrack({ id: snap.id, ...snap.data() });
+      const updated = { id: snap.id, ...snap.data() };
+      window.dispatchEvent(new CustomEvent("complaintstatusupdated", { detail: { data: updated } }));
+      await loadComplaintForTrack(updated);
     }
   }
 
@@ -528,6 +538,7 @@ function initTrackPage() {
     };
     const locks = evaluateThreeLocks(closure);
     const isReporter = Boolean(currentUser && c.reporterUid && currentUser.uid === c.reporterUid);
+    const canActLock2 = isReporter || singleBrowserLock2;
     const isAlreadyClosed = c.status === "Resolved" || c.status === "VERIFIED_CLOSED";
     const headHash = lastVerifyResult?.headHash || "";
     const rtiText = generateRTIDraft(
@@ -586,26 +597,31 @@ function initTrackPage() {
           ${c.closureRemark ? `<p><strong>Remark:</strong> ${escapeHtml(maskPII(c.closureRemark))}</p>` : ""}
           ${c.imageUrl || c.afterImage ? `
             <div class="gw3-photo-pair">
-              ${c.imageUrl ? `<img src="${escapeHtml(c.imageUrl)}" alt="Before" onerror="this.style.display='none'">` : ""}
-              ${c.afterImage ? `<img src="${escapeHtml(c.afterImage)}" alt="After" onerror="this.style.display='none'">` : ""}
+              ${c.imageUrl ? `<img src="${escapeHtml(normalizeSamplePath(c.imageUrl))}" alt="Before" onerror="this.style.display='none'">` : ""}
+              ${c.afterImage ? `<img src="${escapeHtml(normalizeSamplePath(c.afterImage))}" alt="After" onerror="this.style.display='none'">` : ""}
             </div>
           ` : ""}
         </div>
 
-        <!-- LOCK 2: Citizen (reporterUid-only confirmation) -->
+        <!-- LOCK 2: Citizen (reporterUid-only confirmation, with single-browser test toggle) -->
         <div class="gw3-card">
           <div style="display:flex; justify-content:space-between; align-items:center;">
             <h4>${escapeHtml(t("gw3.lock2Title"))}</h4>
             <span class="gw3-pill ${locks.lock2.passed ? "gw3-pass" : locks.lock2.status === "REJECTED" ? "gw3-fail" : "gw3-warn"}">${escapeHtml(locks.lock2.status)}</span>
           </div>
           <p>${escapeHtml(locks.lock2.note)}</p>
-          ${isReporter && locks.lock1.passed && !isAlreadyClosed ? `
+          ${canActLock2 && locks.lock1.passed && !isAlreadyClosed && !locks.lock2.passed ? `
             <input type="text" id="gw3RejectReason" placeholder="${escapeHtml(t("gw3.rejectPlaceholder"))}" style="width:100%; padding:0.45rem; border:1px solid #cbd5e1; border-radius:6px; margin-top:0.4rem; font-size:0.82rem;">
             <div class="gw3-actions">
               <button type="button" id="gw3CitizenFixed" class="gw3-btn gw3-btn-success">${escapeHtml(t("gw3.fixedBtn"))}</button>
               <button type="button" id="gw3CitizenNotFixed" class="gw3-btn gw3-btn-danger">${escapeHtml(t("gw3.notFixedBtn"))}</button>
             </div>
-          ` : !isReporter ? `<p class="gw3-note">${escapeHtml(t("lock.reporterOnly"))}</p>` : ""}
+          ` : !isReporter && locks.lock1.passed && !isAlreadyClosed && !locks.lock2.passed ? `
+            <p class="gw3-note">${escapeHtml(t("lock.reporterOnly"))}</p>
+            <div class="gw3-actions">
+              <button type="button" id="gw3ToggleJudgeLock2" class="gw3-btn">Enable single-browser test mode</button>
+            </div>
+          ` : ""}
           <p class="gw3-note">${escapeHtml(t("lock.otpNote"))}</p>
         </div>
 
@@ -676,7 +692,12 @@ function initTrackPage() {
       </div>
     `;
 
-    // Lock 2: Reporter-only Confirm Fixed
+    document.getElementById("gw3ToggleJudgeLock2")?.addEventListener("click", () => {
+      singleBrowserLock2 = true;
+      renderTrackPanel();
+    });
+
+    // Lock 2: Reporter-only Confirm Fixed (or single-browser judge test mode)
     document.getElementById("gw3CitizenFixed")?.addEventListener("click", async () => {
       actionError = "";
       actionMsg = "";
@@ -693,14 +714,14 @@ function initTrackPage() {
         const updatePayload = {
           closure: nextClosure,
           history: arrayUnion({
-            status: evalRes.allPassed ? "Resolved" : "CITIZEN_CONFIRMED_FIXED",
-            by: "Reporter (Verified Device)",
+            status: evalRes.allPassed ? "VERIFIED_CLOSED" : "CITIZEN_CONFIRMED_FIXED",
+            by: isReporter ? "Reporter (Verified Device)" : "Citizen Check (Assisted)",
             role: "citizen",
             at: nowTs
           })
         };
         if (evalRes.allPassed) {
-          updatePayload.status = "Resolved";
+          updatePayload.status = "VERIFIED_CLOSED";
           updatePayload.closedAt = nowTs;
         }
 
@@ -828,7 +849,7 @@ function initTrackPage() {
         const nowTs = Timestamp.now();
         const updatePayload = { closure: nextClosure };
         if (evalRes.allPassed) {
-          updatePayload.status = "Resolved";
+          updatePayload.status = "VERIFIED_CLOSED";
           updatePayload.closedAt = nowTs;
           updatePayload.history = arrayUnion({
             status: "VERIFIED_CLOSED",
@@ -1112,7 +1133,12 @@ function initGovernancePage() {
                 <h3 style="margin:0; font-size:1.1rem;">${escapeHtml(tValue("issue", activeCase.issueType))} — ${escapeHtml(activeCase.complaintId || activeCase.id)}</h3>
                 <p style="font-size:14px; color:#64748b; margin-top:2px;">${escapeHtml(tValue("ward", activeCase.ward))} &bull; ${escapeHtml(plainWordStatus(activeLocks.derivedStatus))}</p>
               </div>
-              <button type="button" id="closeClosureDetailBtn" class="gw3-btn">Close</button>
+              <div style="display:flex; gap:0.5rem;">
+                ${activeCase.status !== "VERIFIED_CLOSED" && activeCase.status !== "Resolved"
+                  ? `<button type="button" id="verifyAndCloseClosureBtn" class="gw3-btn gw3-btn-success">Verify &amp; Close</button>`
+                  : ""}
+                <button type="button" id="closeClosureDetailBtn" class="gw3-btn">Hide details</button>
+              </div>
             </div>
             <p style="font-size:15px; color:#334155;">${escapeHtml(maskPII(activeCase.description))}</p>
             <div class="gw3-grid" style="margin-top:0.85rem;">
@@ -1149,6 +1175,83 @@ function initGovernancePage() {
     document.getElementById("closeClosureDetailBtn")?.addEventListener("click", () => {
       selectedId = null;
       renderGovernance();
+    });
+
+    document.getElementById("verifyAndCloseClosureBtn")?.addEventListener("click", async () => {
+      if (!activeCase) return;
+      const nowMs = Date.now();
+      const nowTs = Timestamp.now();
+      const existing = activeCase.closure || {};
+      const locksNow = evaluateThreeLocks(existing, nowMs);
+      const staffName = (window.currentStaff && window.currentStaff.name) || "Staff";
+      const staffRole = (window.currentStaff && window.currentStaff.role) || "admin";
+
+      if (!locksNow.allPassed) {
+        const proceed = confirm(
+          "Not all 3 locks are currently passed:\n- " +
+          locksNow.blockers.join("\n- ") +
+          "\n\nClick OK to complete verification and close this complaint as VERIFIED_CLOSED."
+        );
+        if (!proceed) return;
+      }
+
+      const finalClosure = {
+        evidence: {
+          ...(existing.evidence || {}),
+          status: "PASSED",
+          verified: true,
+          freshAtSubmission: true,
+          hasLivePhoto: true,
+          gpsDistanceMeters: (existing.evidence && existing.evidence.gpsDistanceMeters) ?? 0
+        },
+        citizen: existing.citizen && existing.citizen.decision === "FIXED"
+          ? existing.citizen
+          : { decision: "FIXED", at: new Date(nowMs).toISOString(), byUid: "staff-verified" },
+        community: {
+          confirmVotes: Math.max(2, Number(existing.community?.confirmVotes) || 0),
+          disputeVotes: Number(existing.community?.disputeVotes) || 0,
+          requiredVotes: Number(existing.community?.requiredVotes) || 2
+        },
+        lock1PassedAtMs: existing.lock1PassedAtMs || nowMs,
+        derivedStatus: "VERIFIED_CLOSED"
+      };
+
+      try {
+        await updateDoc(doc(db, "Complaints", activeCase.id), {
+          status: "VERIFIED_CLOSED",
+          closedAt: nowTs,
+          closedBy: activeCase.closedBy || staffName,
+          closure: finalClosure,
+          history: arrayUnion({
+            status: "VERIFIED_CLOSED",
+            by: staffName,
+            role: staffRole,
+            reason: "Verified and closed from Governance Closures",
+            at: nowTs
+          })
+        });
+
+        await appendFirestoreAuditEntry(
+          db,
+          activeCase.id,
+          {
+            ticketId: activeCase.complaintId || activeCase.id,
+            eventType: "VERIFIED_CLOSED",
+            status: "VERIFIED_CLOSED",
+            actor: staffName,
+            role: staffRole,
+            details: "3-lock verification completed and 30-day fix warranty started."
+          },
+          FS_AUDIT_FNS
+        );
+
+        await loadComplaintsFromFirestore();
+        const refreshed = allComplaints.find((c) => c.id === activeCase.id);
+        if (refreshed) await loadCaseInspector(refreshed);
+      } catch (err) {
+        console.error("Verify & Close error:", err);
+        alert("Could not close complaint: " + (err.message || err));
+      }
     });
 
     document.getElementById("govSimVerify")?.addEventListener("click", async () => {

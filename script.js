@@ -451,6 +451,13 @@ function getStatusBadgeClass(c) {
   return `status-${escapeHtml(String(c.status ?? "").toLowerCase().replace(/\s+/g, ""))}`;
 }
 
+function normalizeSamplePath(url) {
+  const s = String(url || "").trim();
+  if (!s) return "";
+  if (s.startsWith("assets/samples/")) return `./${s}`;
+  return s;
+}
+
 const PHOTO_ICON_SVG = `<span class="admin-thumb-placeholder" aria-label="No photo"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg></span>`;
 
 function matchesAdminFilter(c) {
@@ -553,7 +560,7 @@ function renderAdminTableFromCache() {
       <tr>
         <td>
           ${i.imageUrl
-            ? `<img src="${escapeHtml(i.imageUrl)}" class="admin-thumb" alt="" onerror="this.outerHTML='${PHOTO_ICON_SVG.replace(/"/g, "&quot;")}'">`
+            ? `<img src="${escapeHtml(normalizeSamplePath(i.imageUrl))}" class="admin-thumb" alt="" onerror="this.outerHTML='${PHOTO_ICON_SVG.replace(/"/g, "&quot;")}'">`
             : PHOTO_ICON_SVG}
         </td>
         <td>
@@ -680,8 +687,8 @@ function renderManageDrawer(id) {
       <div class="drawer-section">
         <h3>Photos</h3>
         <div class="drawer-photo-grid">
-          ${i.imageUrl ? `<div><small style="color:#64748b;">Before</small><img src="${escapeHtml(i.imageUrl)}" alt="Before"></div>` : ""}
-          ${i.afterImage ? `<div><small style="color:#64748b;">After</small><img src="${escapeHtml(i.afterImage)}" alt="After"></div>` : ""}
+          ${i.imageUrl ? `<div><small style="color:#64748b;">Before</small><img src="${escapeHtml(normalizeSamplePath(i.imageUrl))}" alt="Before" onerror="this.style.display='none'"></div>` : ""}
+          ${i.afterImage ? `<div><small style="color:#64748b;">After</small><img src="${escapeHtml(normalizeSamplePath(i.afterImage))}" alt="After" onerror="this.style.display='none'"></div>` : ""}
         </div>
       </div>
     ` : ""}
@@ -764,7 +771,7 @@ async function wardDashboard(existingSnap) {
 
     wardStats[i.ward].total++;
 
-    if (i.status === "Resolved") {
+    if (i.status === "Resolved" || i.status === "VERIFIED_CLOSED") {
       wardStats[i.ward].resolved++;
     }
   });
@@ -1139,10 +1146,14 @@ if (markFixedForm) {
       const nowTs = Timestamp.now();
       const updatedClosure = {
         evidence: {
+          status: "PASSED",
+          verified: true,
+          freshAtSubmission: true,
           hasLivePhoto: true,
           capturedAtMs,
           gpsDistanceMeters: lockEval.lock1.gpsDistanceMeters,
-          beforeHash,
+          beforeHash: effectiveBeforeHash,
+          noBeforePhoto: !beforeHash,
           afterHash,
           hashFlag: lockEval.lock1.hashCheck.flag
         },

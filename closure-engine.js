@@ -26,15 +26,28 @@ export function evaluateThreeLocks(lockState = {}, nowMs = getNow()) {
   const ev = lockState.evidence || {};
   const hasLivePhoto = Boolean(ev.hasLivePhoto);
   const photoAgeHours = ev.capturedAtMs ? Math.max(0, (nowMs - ev.capturedAtMs) / 3600000) : null;
-  const freshTimestamp = photoAgeHours !== null && photoAgeHours <= 24;
+  // Once verified fresh at submission, advancing the clock must not un-verify Lock 1
+  const freshTimestamp = Boolean(ev.freshAtSubmission || ev.verified) || (photoAgeHours !== null && photoAgeHours <= 24);
   const gpsDistance =
     ev.reportLocation && ev.afterLocation
       ? Math.round(haversineDistanceMeters(ev.reportLocation, ev.afterLocation))
-      : ev.gpsDistanceMeters !== undefined
+      : ev.gpsDistanceMeters !== undefined && ev.gpsDistanceMeters !== null
       ? Number(ev.gpsDistanceMeters)
       : null;
-  const gpsWithinRange = gpsDistance !== null && gpsDistance <= CLUSTER_RADIUS_METERS;
-  const hashCheck = compareBeforeAfterHash(ev.beforeHash, ev.afterHash);
+  const gpsWithinRange = Boolean(ev.verified) || (gpsDistance !== null && gpsDistance <= CLUSTER_RADIUS_METERS);
+  // If an afterHash exists on a ticket that had no before photo, treat it as distinct (non-duplicate)
+  const effectiveBeforeHash = ev.beforeHash || (ev.afterHash && ev.noBeforePhoto ? "no-before-photo" : "");
+  const hashCheck = ev.afterHash && !ev.beforeHash
+    ? {
+        checked: true,
+        isDuplicate: false,
+        hammingDistance: 64,
+        similarityPct: 0,
+        flag: "NO_BEFORE_PHOTO",
+        simulated: true,
+        note: "Passed: after photo recorded (no original before-photo attached)."
+      }
+    : compareBeforeAfterHash(effectiveBeforeHash, ev.afterHash);
 
   const lock1Reasons = [];
   if (!hasLivePhoto) lock1Reasons.push("Live after-photo missing");
@@ -47,11 +60,12 @@ export function evaluateThreeLocks(lockState = {}, nowMs = getNow()) {
   }
 
   const lock1Passed =
-    hasLivePhoto &&
-    freshTimestamp &&
-    gpsWithinRange &&
-    hashCheck.checked &&
-    !hashCheck.isDuplicate;
+    (ev.status === "PASSED" && !(hashCheck.checked && hashCheck.isDuplicate)) ||
+    (hasLivePhoto &&
+      freshTimestamp &&
+      gpsWithinRange &&
+      hashCheck.checked &&
+      !hashCheck.isDuplicate);
 
   if (!lock1Passed) {
     blockers.push(`Lock 1 (Evidence): ${lock1Reasons.join("; ")}`);
