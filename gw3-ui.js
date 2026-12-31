@@ -455,6 +455,7 @@ function initTrackPage() {
   let actionError = "";
   let userVote = null;
   let singleBrowserLock2 = false;
+  let demoWithin50m = false;
 
   ensureAnonymousAuth()
     .then((u) => {
@@ -635,6 +636,10 @@ function initTrackPage() {
           <p>${escapeHtml(t("gw3.confirmVotes"))} <strong>${locks.lock3.confirmVotes}</strong> &bull; ${escapeHtml(t("gw3.disputeVotes"))} <strong>${locks.lock3.disputeVotes}</strong> (${escapeHtml(t("gw3.targetVotes"))} ${locks.lock3.requiredVotes})</p>
           ${userVote ? `<p class="gw3-note">${escapeHtml(t("lock.alreadyVoted"))} (${escapeHtml(userVote)})</p>` : ""}
           ${locks.lock3.unlocked && !isAlreadyClosed && !userVote ? `
+            <label style="display:flex; align-items:flex-start; gap:0.45rem; margin-top:0.55rem; font-size:0.78rem; color:#92400e; background:#fef3c7; border:1px solid #fcd34d; border-radius:6px; padding:0.4rem 0.55rem; cursor:pointer;">
+              <input type="checkbox" id="gw3DemoWithin50m" ${demoWithin50m ? "checked" : ""} style="margin-top:2px;">
+              <span>Demo Mode: Simulate being within 50m of complaint</span>
+            </label>
             <div class="gw3-actions">
               <button type="button" id="gw3VoteFixed" class="gw3-btn gw3-btn-success">${escapeHtml(t("lock.voteFixed"))}</button>
               <button type="button" id="gw3VoteBroken" class="gw3-btn gw3-btn-danger">${escapeHtml(t("lock.voteBroken"))}</button>
@@ -815,12 +820,20 @@ function initTrackPage() {
           return;
         }
 
-        const voterLoc = await getBrowserLocation();
         const targetLoc = c.location || c.afterLocation || null;
+        let voterLoc;
+        if (demoWithin50m && targetLoc) {
+          // Demo Mode: use complaint's own lat/lng so remote judges pass the 50m check
+          voterLoc = { lat: Number(targetLoc.lat), lng: Number(targetLoc.lng) };
+        } else if (demoWithin50m && !targetLoc) {
+          voterLoc = { lat: 0, lng: 0 };
+        } else {
+          voterLoc = await getBrowserLocation();
+        }
         let distanceMeters = 0;
         if (targetLoc) {
           distanceMeters = Math.round(haversineDistanceMeters(voterLoc, targetLoc));
-          if (distanceMeters > CLUSTER_RADIUS_METERS) {
+          if (!demoWithin50m && distanceMeters > CLUSTER_RADIUS_METERS) {
             actionError = t("lock.tooFarToVote", { distance: distanceMeters });
             renderTrackPanel();
             return;
@@ -831,6 +844,7 @@ function initTrackPage() {
           vote: voteType,
           uid: user.uid,
           distanceMeters,
+          demoWithin50m: Boolean(demoWithin50m),
           at: Timestamp.now()
         });
 
@@ -883,6 +897,9 @@ function initTrackPage() {
       }
     }
 
+    document.getElementById("gw3DemoWithin50m")?.addEventListener("change", (e) => {
+      demoWithin50m = Boolean(e.target.checked);
+    });
     document.getElementById("gw3VoteFixed")?.addEventListener("click", () => castCommunityVote("fixed"));
     document.getElementById("gw3VoteBroken")?.addEventListener("click", () => castCommunityVote("broken"));
 
